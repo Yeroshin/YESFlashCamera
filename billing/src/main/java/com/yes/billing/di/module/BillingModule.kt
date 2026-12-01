@@ -2,6 +2,7 @@ package com.yes.billing.di.module
 
 import android.content.Context
 import com.yes.billing.data.repository.BillingRepository
+import com.yes.billing.di.BillingScope
 import com.yes.billing.domain.usecase.GetSubscriptionStatusUseCase
 import com.yes.billing.domain.usecase.LaunchBillingFlowUseCase
 import com.yes.billing.domain.usecase.QueryProductsUseCase
@@ -20,7 +21,7 @@ class BillingModule {
     fun providesMapperUI(): MapperUI {
         return MapperUI()
     }
-
+    @BillingScope
     @Provides
     fun providesBillingRepository(
         context: Context
