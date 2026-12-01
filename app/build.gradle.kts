@@ -60,6 +60,8 @@ dependencies {
     implementation(project(":camera"))
     implementation(project(":billing"))
     implementation(project(":update"))
+    implementation(libs.app.update)
+    implementation(libs.app.update.ktx)
 
     //compose
     implementation(platform(libs.androidx.compose.bom))

@@ -10,6 +10,7 @@ import com.yes.update.domain.usecase.StartUpdateParams
 import com.yes.update.presentation.contract.UpdateContract.*
 import com.yes.update.presentation.mapper.MapperUI
 import com.yes.update.presentation.model.UpdateUI
+import com.yes.shared.presentation.vm.BaseDependency
 import com.yes.shared.presentation.vm.BaseViewModel
 
 class UpdateViewModel(
@@ -18,6 +19,10 @@ class UpdateViewModel(
     private val updateRepository: UpdateRepository,
     private val mapperUI: MapperUI
 ) : BaseViewModel<Event, State, BaseViewModel.UiEffect>() {
+
+    interface DependencyResolver {
+        fun resolveUpdateDependency(): BaseDependency
+    }
 
     override fun createInitialState(): State {
         return State(UpdateState.Idle)

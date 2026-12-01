@@ -14,12 +14,16 @@ import com.yes.settings.presentation.wm.SettingsViewModel
 import com.yes.shared.di.component.DaggerSharedComponent
 import com.yes.shared.di.module.SharedModule
 import com.yes.shared.presentation.vm.BaseDependency
+import com.yes.update.di.component.DaggerUpdateComponent
+import com.yes.update.di.module.UpdateModule
+import com.yes.update.presentation.vm.UpdateViewModel
 
 class YESApplication:
     Application(),
     CameraViewModel.DependencyResolver,
     SettingsViewModel.DependencyResolver,
-    BillingViewModel.DependencyResolver {
+    BillingViewModel.DependencyResolver,
+    UpdateViewModel.DependencyResolver {
     private val sharedModule by lazy {
         SharedModule(this)
     }
@@ -48,6 +52,13 @@ class YESApplication:
     override fun resolveBillingDependency(): BaseDependency {
         return DaggerBillingComponent.builder()
             .billingModule(BillingModule())
+            .sharedComponent(sharedComponent)
+            .build().getDependency()
+    }
+
+    override fun resolveUpdateDependency(): BaseDependency {
+        return DaggerUpdateComponent.builder()
+            .updateModule(UpdateModule())
             .sharedComponent(sharedComponent)
             .build().getDependency()
     }
