@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -903,11 +905,15 @@ fun SettingsScreenSuccessNew(
                                         ) {
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.external_flash_title),
                                                     color = AppTheme.colors.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
                                                     lineHeight = 1.5.em,
                                                     style = TextStyle(
                                                         fontSize = 16.sp,
@@ -918,6 +924,7 @@ fun SettingsScreenSuccessNew(
                                                 if (!isSubscribed) {
                                                     Row(
                                                         modifier = Modifier
+                                                            .wrapContentWidth(unbounded = true)
                                                             .clip(RoundedCornerShape(4.dp))
                                                             .background(AppTheme.colors.primaryAccent.copy(alpha = 0.2f))
                                                             .clickable(onClick = onBillingClick)
@@ -934,6 +941,8 @@ fun SettingsScreenSuccessNew(
                                                         Text(
                                                             text = "PRO",
                                                             color = AppTheme.colors.primaryAccent,
+                                                            maxLines = 1,
+                                                            softWrap = false,
                                                             style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                         )
                                                     }
