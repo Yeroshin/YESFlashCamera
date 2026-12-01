@@ -37,7 +37,7 @@ fun BillingScreenSuccess(
     val activity = context as? Activity
 
     var selectedProductId by remember(billingUI.products) {
-        mutableStateOf(billingUI.products.firstOrNull()?.productId ?: "yes_camera_subscription_monthly")
+        mutableStateOf(billingUI.products.firstOrNull()?.productId ?: "yes_flash_pro:monthly")
     }
 
     Scaffold(

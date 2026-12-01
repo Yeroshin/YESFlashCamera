@@ -39,9 +39,8 @@ class BillingViewModel(
                 val statusFlow = getSubscriptionStatusUseCase()
                 val productsFlow = queryProductsUseCase(
                     listOf(
-                        "yes_camera_subscription_monthly",
-                        "yes_camera_subscription_yearly",
-                        "yes_camera_lifetime"
+                        "yes_flash_pro",
+                        "yes_flash_pro_lifetime"
                     )
                 )
 
