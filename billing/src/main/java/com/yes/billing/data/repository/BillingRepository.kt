@@ -99,45 +99,82 @@ class BillingRepository(
     }
 
     fun queryProductDetails(productIds: List<String>) {
-        val productList = productIds.map { id ->
-            val productType = if (id.contains("lifetime")) {
-                BillingClient.ProductType.INAPP
-            } else {
-                BillingClient.ProductType.SUBS
+        val subsIds = productIds.filter { !it.contains("lifetime") }
+        val inAppIds = productIds.filter { it.contains("lifetime") }
+
+        val allDetails = mutableListOf<ProductDetails>()
+
+        val checkComplete = {
+            cachedProductDetails = allDetails
+            val mapped = allDetails.map { details ->
+                val price = if (details.productType == BillingClient.ProductType.SUBS) {
+                    val subDetails = details.subscriptionOfferDetails?.firstOrNull()
+                    subDetails?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice
+                } else {
+                    val oneTimeDetails = details.oneTimePurchaseOfferDetails
+                    oneTimeDetails?.formattedPrice
+                } ?: ""
+
+                ProductInfo(
+                    productId = details.productId,
+                    title = details.title,
+                    description = details.description,
+                    price = price,
+                    formattedPrice = price,
+                    productType = details.productType
+                )
             }
-            QueryProductDetailsParams.Product.newBuilder()
-                .setProductId(id)
-                .setProductType(productType)
-                .build()
+            _products.value = mapped
         }
 
-        val queryProductDetailsParams = QueryProductDetailsParams.newBuilder()
-            .setProductList(productList)
+        if (subsIds.isNotEmpty()) {
+            val subsParams = QueryProductDetailsParams.newBuilder()
+                .setProductList(
+                    subsIds.map { id ->
+                        QueryProductDetailsParams.Product.newBuilder()
+                            .setProductId(id)
+                            .setProductType(BillingClient.ProductType.SUBS)
+                            .build()
+                    }
+                )
+                .build()
+
+            billingClient.queryProductDetailsAsync(subsParams) { resultSubs, listSubs ->
+                if (resultSubs.responseCode == BillingClient.BillingResponseCode.OK && listSubs != null) {
+                    allDetails.addAll(listSubs)
+                }
+                if (inAppIds.isEmpty()) {
+                    checkComplete()
+                } else {
+                    queryInApps(inAppIds, allDetails, checkComplete)
+                }
+            }
+        } else if (inAppIds.isNotEmpty()) {
+            queryInApps(inAppIds, allDetails, checkComplete)
+        }
+    }
+
+    private fun queryInApps(
+        inAppIds: List<String>,
+        allDetails: MutableList<ProductDetails>,
+        onComplete: () -> Unit
+    ) {
+        val inAppParams = QueryProductDetailsParams.newBuilder()
+            .setProductList(
+                inAppIds.map { id ->
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(id)
+                        .setProductType(BillingClient.ProductType.INAPP)
+                        .build()
+                }
+            )
             .build()
 
-        billingClient.queryProductDetailsAsync(queryProductDetailsParams) { billingResult, productDetailsList ->
-            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                cachedProductDetails = productDetailsList
-                val mapped = productDetailsList.map { details ->
-                    val price = if (details.productType == BillingClient.ProductType.SUBS) {
-                        val subDetails = details.subscriptionOfferDetails?.firstOrNull()
-                        subDetails?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice
-                    } else {
-                        val oneTimeDetails = details.oneTimePurchaseOfferDetails
-                        oneTimeDetails?.formattedPrice
-                    } ?: ""
-
-                    ProductInfo(
-                        productId = details.productId,
-                        title = details.title,
-                        description = details.description,
-                        price = price,
-                        formattedPrice = price,
-                        productType = details.productType
-                    )
-                }
-                _products.value = mapped
+        billingClient.queryProductDetailsAsync(inAppParams) { resultInApp, listInApp ->
+            if (resultInApp.responseCode == BillingClient.BillingResponseCode.OK && listInApp != null) {
+                allDetails.addAll(listInApp)
             }
+            onComplete()
         }
     }
 

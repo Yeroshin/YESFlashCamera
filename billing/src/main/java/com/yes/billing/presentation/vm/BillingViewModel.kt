@@ -26,7 +26,15 @@ class BillingViewModel(
 
     init {
         withUseCaseScope(
-            onError = { setState { copy(billingState = BillingState.Error(it.message ?: "Unknown error")) } },
+            onError = {
+                setState {
+                    copy(
+                        billingState = BillingState.Error(
+                            it.message ?: "Unknown error"
+                        )
+                    )
+                }
+            },
             block = {
                 val statusFlow = getSubscriptionStatusUseCase()
                 val productsFlow = queryProductsUseCase(
@@ -55,6 +63,7 @@ class BillingViewModel(
             is Event.OnSubscribe -> {
                 launchBilling(event.activity, event.productId)
             }
+
             is Event.OnQueryProducts -> {
                 queryProducts(event.productIds)
             }
@@ -63,7 +72,15 @@ class BillingViewModel(
 
     private fun launchBilling(activity: Activity, productId: String) {
         withUseCaseScope(
-            onError = { setState { copy(billingState = BillingState.Error(it.message ?: "Purchase failed")) } },
+            onError = {
+                setState {
+                    copy(
+                        billingState = BillingState.Error(
+                            it.message ?: "Purchase failed"
+                        )
+                    )
+                }
+            },
             block = {
                 val success = launchBillingFlowUseCase(LaunchBillingParams(activity, productId))
                 if (!success) {
