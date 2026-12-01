@@ -130,41 +130,64 @@ fun BillingScreenSuccess(
                 )
             }
 
-            items(billingUI.products) { product ->
-                val isSelected = product.productId == selectedProductId
-                val borderColor = if (isSelected) AppTheme.colors.primaryAccent else AppTheme.colors.stroke
-                val containerColor = if (isSelected) AppTheme.colors.primaryAccent.copy(alpha = 0.1f) else AppTheme.colors.surface
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(width = if (isSelected) 2.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
-                        .clickable { selectedProductId = product.productId },
-                    colors = CardDefaults.cardColors(containerColor = containerColor),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            if (billingUI.products.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = AppTheme.colors.surface),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = product.title,
-                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = AppTheme.colors.textPrimary)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = product.description,
-                                style = TextStyle(fontSize = 13.sp, color = AppTheme.colors.textSecondary)
+                                text = "Тарифы временно недоступны.\nПроверьте подключение к интернету и Google Play.",
+                                style = TextStyle(fontSize = 14.sp, color = AppTheme.colors.textSecondary),
+                                textAlign = TextAlign.Center
                             )
                         }
-                        Text(
-                            text = product.price,
-                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AppTheme.colors.primaryAccent)
-                        )
+                    }
+                }
+            } else {
+                items(billingUI.products) { product ->
+                    val isSelected = product.productId == selectedProductId
+                    val borderColor = if (isSelected) AppTheme.colors.primaryAccent else AppTheme.colors.stroke
+                    val containerColor = if (isSelected) AppTheme.colors.primaryAccent.copy(alpha = 0.1f) else AppTheme.colors.surface
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(width = if (isSelected) 2.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
+                            .clickable { selectedProductId = product.productId },
+                        colors = CardDefaults.cardColors(containerColor = containerColor),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = product.title,
+                                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = AppTheme.colors.textPrimary)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = product.description,
+                                    style = TextStyle(fontSize = 13.sp, color = AppTheme.colors.textSecondary)
+                                )
+                            }
+                            Text(
+                                text = product.price,
+                                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AppTheme.colors.primaryAccent)
+                            )
+                        }
                     }
                 }
             }
@@ -173,14 +196,18 @@ fun BillingScreenSuccess(
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        if (activity != null) {
+                        if (activity != null && selectedProductId.isNotEmpty()) {
                             onSubscribe(activity, selectedProductId)
                         }
                     },
+                    enabled = billingUI.products.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AppTheme.colors.primaryAccent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppTheme.colors.primaryAccent,
+                        disabledContainerColor = AppTheme.colors.stroke
+                    ),
                     shape = RoundedCornerShape(27.dp)
                 ) {
                     Text(

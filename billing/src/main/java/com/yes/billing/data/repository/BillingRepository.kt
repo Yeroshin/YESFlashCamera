@@ -106,25 +106,68 @@ class BillingRepository(
 
         val checkComplete = {
             cachedProductDetails = allDetails
-            val mapped = allDetails.map { details ->
-                val price = if (details.productType == BillingClient.ProductType.SUBS) {
-                    val subDetails = details.subscriptionOfferDetails?.firstOrNull()
-                    subDetails?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice
-                } else {
-                    val oneTimeDetails = details.oneTimePurchaseOfferDetails
-                    oneTimeDetails?.formattedPrice
-                } ?: ""
+            val allProducts = mutableListOf<ProductInfo>()
+            for (details in allDetails) {
+                if (details.productType == BillingClient.ProductType.SUBS) {
+                    val offerDetailsList = details.subscriptionOfferDetails
+                    if (!offerDetailsList.isNullOrEmpty()) {
+                        for (offerDetails in offerDetailsList) {
+                            val basePlanId = offerDetails.basePlanId
+                            val pricingPhase = offerDetails.pricingPhases.pricingPhaseList.lastOrNull()
+                            val price = pricingPhase?.formattedPrice ?: ""
 
-                ProductInfo(
-                    productId = details.productId,
-                    title = details.title,
-                    description = details.description,
-                    price = price,
-                    formattedPrice = price,
-                    productType = details.productType
-                )
+                            val derivedProductId = if (basePlanId.isNotEmpty() && !details.productId.contains(basePlanId, ignoreCase = true)) {
+                                "${details.productId}:$basePlanId"
+                            } else {
+                                details.productId
+                            }
+
+                            val defaultTitle = when {
+                                basePlanId.contains("month", ignoreCase = true) || derivedProductId.contains("month", ignoreCase = true) -> "Ежемесячная подписка"
+                                basePlanId.contains("year", ignoreCase = true) || derivedProductId.contains("year", ignoreCase = true) -> "Годовая подписка"
+                                else -> details.name
+                            }
+
+                            allProducts.add(
+                                ProductInfo(
+                                    productId = derivedProductId,
+                                    title = details.name.ifEmpty { defaultTitle },
+                                    description = details.description,
+                                    price = price,
+                                    formattedPrice = price,
+                                    productType = details.productType
+                                )
+                            )
+                        }
+                    } else {
+                        val price = ""
+                        allProducts.add(
+                            ProductInfo(
+                                productId = details.productId,
+                                title = details.name,
+                                description = details.description,
+                                price = price,
+                                formattedPrice = price,
+                                productType = details.productType
+                            )
+                        )
+                    }
+                } else if (details.productType == BillingClient.ProductType.INAPP) {
+                    val oneTimeDetails = details.oneTimePurchaseOfferDetails
+                    val price = oneTimeDetails?.formattedPrice ?: ""
+                    allProducts.add(
+                        ProductInfo(
+                            productId = details.productId,
+                            title = details.name,
+                            description = details.description,
+                            price = price,
+                            formattedPrice = price,
+                            productType = details.productType
+                        )
+                    )
+                }
             }
-            _products.value = mapped
+            _products.value = allProducts
         }
 
         if (subsIds.isNotEmpty()) {
@@ -151,6 +194,8 @@ class BillingRepository(
             }
         } else if (inAppIds.isNotEmpty()) {
             queryInApps(inAppIds, allDetails, checkComplete)
+        } else {
+            checkComplete()
         }
     }
 
@@ -179,13 +224,21 @@ class BillingRepository(
     }
 
     fun launchBillingFlow(activity: Activity, productId: String): Boolean {
-        val productDetails = cachedProductDetails.find { it.productId == productId } ?: return false
+        val actualProductId = productId.substringBefore(":")
+        val basePlanId = if (productId.contains(":")) productId.substringAfter(":") else null
+
+        val productDetails = cachedProductDetails.find { it.productId == actualProductId } ?: return false
 
         val productDetailsParamsBuilder = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(productDetails)
 
         if (productDetails.productType == BillingClient.ProductType.SUBS) {
-            val offerToken = productDetails.subscriptionOfferDetails?.firstOrNull()?.offerToken
+            val offerDetails = if (basePlanId != null) {
+                productDetails.subscriptionOfferDetails?.find { it.basePlanId == basePlanId }
+            } else {
+                productDetails.subscriptionOfferDetails?.firstOrNull()
+            }
+            val offerToken = offerDetails?.offerToken
             if (offerToken != null) {
                 productDetailsParamsBuilder.setOfferToken(offerToken)
             }
