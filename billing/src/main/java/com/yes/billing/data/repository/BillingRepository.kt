@@ -139,9 +139,9 @@ class BillingRepository(
                 )
                 .build()
 
-            billingClient.queryProductDetailsAsync(subsParams) { resultSubs, listSubs ->
-                if (resultSubs.responseCode == BillingClient.BillingResponseCode.OK && listSubs != null) {
-                    allDetails.addAll(listSubs)
+            billingClient.queryProductDetailsAsync(subsParams) { billingResult, queryResult ->
+                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    allDetails.addAll(queryResult.productDetailsList)
                 }
                 if (inAppIds.isEmpty()) {
                     checkComplete()
@@ -170,9 +170,9 @@ class BillingRepository(
             )
             .build()
 
-        billingClient.queryProductDetailsAsync(inAppParams) { resultInApp, listInApp ->
-            if (resultInApp.responseCode == BillingClient.BillingResponseCode.OK && listInApp != null) {
-                allDetails.addAll(listInApp)
+        billingClient.queryProductDetailsAsync(inAppParams) { billingResult, queryResult ->
+            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                allDetails.addAll(queryResult.productDetailsList)
             }
             onComplete()
         }
