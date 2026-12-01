@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_available_flexible">Доступно новое обновление. Вы можете обновиться сейчас или продолжить работу.</string>
+    <string name="update_available_immediate">Требуется обязательное обновление для продолжения работы с приложением.</string>
+    <string name="update_btn_back">Назад</string>
+    <string name="update_btn_check">Проверить обновления</string>
+    <string name="update_btn_update">Обновить</string>
+    <string name="update_checking">Проверка обновлений...</string>
+    <string name="update_downloaded">Обновление загружено. Перезапуск...</string>
+    <string name="update_downloading">Загрузка обновления (%1$d%%)...</string>
+    <string name="update_error">Не удалось проверить или загрузить обновление: %1$s</string>
+    <string name="update_title">Обновление приложения</string>
+    <string name="update_up_to_date">У вас установлена последняя версия YES Flash Camera.</string>
+</resources>

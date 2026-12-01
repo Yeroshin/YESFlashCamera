@@ -1,0 +1,13 @@
+<resources>
+    <string name="update_title">App Update</string>
+    <string name="update_checking">Checking for updates...</string>
+    <string name="update_available_flexible">A new update is available. You can update now or continue using the app.</string>
+    <string name="update_available_immediate">A mandatory update is required to continue using the application securely.</string>
+    <string name="update_up_to_date">You are using the latest version of YES Flash Camera.</string>
+    <string name="update_btn_update">Update Now</string>
+    <string name="update_btn_check">Check for Updates</string>
+    <string name="update_btn_back">Back</string>
+    <string name="update_downloading">Downloading update (%1$d%%)...</string>
+    <string name="update_downloaded">Update downloaded. Restarting...</string>
+    <string name="update_error">Failed to check or download update: %1$s</string>
+</resources>

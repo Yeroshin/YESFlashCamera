@@ -1,0 +1,13 @@
+R_DEF: Internal format may change without notice
+local
+string update_available_flexible
+string update_available_immediate
+string update_btn_back
+string update_btn_check
+string update_btn_update
+string update_checking
+string update_downloaded
+string update_downloading
+string update_error
+string update_title
+string update_up_to_date
