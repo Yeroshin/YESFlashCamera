@@ -447,5 +447,9 @@ Supporting components for hardware and system interop:
   - Updated `RecordButton` and `CameraScreenSuccess` so that when `characteristics.externalFlash == true`, `RecordButton` operates like a toggle switch. It stores its enabled state after being pressed and changes its active color to `recordActive` (`AppTheme.colors.recordActive`, which is `RedActive`).
 - **[2026-03-31] RecordButton Toggling & Resource Cleanup (`CameraViewModel`, `CameraRepository`):**
   - Updated `CameraViewModel.startVideoRecord` and `CameraRepository` so that pressing `RecordButton` again (toggling off/disabling) sends `isCaptureRequested = false` to `CameraRepository`. `CameraRepository` then detaches capture listeners (`detachCaptureListeners()`), clears external flash peak buffers, and releases resources cleanly.
+- **[2026-03-31] Dedicated App Update Module (`:update`):**
+  - Created a separate library module `:update` strictly following the project's Clean Architecture, MVI pattern (`UpdateContract`, `UpdateViewModel`, `UpdateScreen`, `UpdateScreenSuccess`), UseCases, Repository (`UpdateRepository`), Dagger DI components, and centralized `AppTheme` styling.
+  - Integrated Google Play In-App Update API (`app-update-ktx`) with intelligent `stalenessDays` inspection: updates are offered as **FLEXIBLE** when `stalenessDays < 7`, and automatically escalate to **IMMEDIATE** (forced blocking update) when `stalenessDays >= 7`.
+  - Added localized strings in English and Russian (`values/strings.xml`, `values-ru/strings.xml`).
 
 
