@@ -31,7 +31,7 @@ data class AppDimens(
     val iconHuge: Dp = 48.dp,
     val recordButtonSize: Dp = 96.dp,
     val recordInnerCircle: Dp = 60.dp,
-    val selectorItemWidth: Dp = 48.dp,
+    val selectorItemWidth: Dp = 56.dp,
     val selectorItemHeight: Dp = 18.dp,
     val controlBarHeight: Dp = 50.dp,
     val histogramWidth: Dp = 150.dp,

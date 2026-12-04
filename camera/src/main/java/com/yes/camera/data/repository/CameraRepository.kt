@@ -34,7 +34,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Looper
-import android.os.SystemClock
 import android.os.VibrationEffect
 import java.nio.ByteBuffer
 import android.os.Vibrator
@@ -139,21 +138,7 @@ class CameraRepository(
         }
         _histogramBufferFlow.tryEmit(histogramDataBuffer)
 
-        // Автоматический анализ гистограммы для детекции вспышки (порог разницы яркостей = externalFlashPower)
-        val isExternalFlash = if (::lastCharacteristics.isInitialized) {
-            lastCharacteristics.externalFlash
-        } else {
-            _characteristicsFlow.value?.externalFlash ?: externalFlash
-        }
 
-        if (isExternalFlash) {
-            val flashPower = (if (::lastCharacteristics.isInitialized) {
-                lastCharacteristics.externalFlashPower
-            } else {
-                _characteristicsFlow.value?.externalFlashPower ?: 100
-            }).toDouble()
-            checkAndSaveFlashFrame(brightnessThreshold = flashPower)
-        }
 
         image.close()
     }
@@ -166,40 +151,7 @@ class CameraRepository(
         return if (dataBuffer.isEmpty()) 128.0 else sum.toDouble() / (dataBuffer.size / 8)
     }
 
-    //////////////////
-    private var prevLum = 0.0
-    private var currLum = 0.0
-    private var nextLum = 0.0
 
-    /**
-     * Функция анализа гистограммы для обнаружения вспышки и сохранения кадра.
-     * Если текущий кадр светлее предыдущего и следующего больше чем на заданный brightnessThreshold,
-     * а также принудительно устанавливается безопасный диапазон выдержек (чтобы исключить половинную экспозицию),
-     * то кадр автоматически сохраняется.
-     */
-    fun checkAndSaveFlashFrame(
-        brightnessThreshold: Double,
-        minSafeShutterNs: Long = 4_000_000L,
-        maxSafeShutterNs: Long = 33_333_333L
-    ) {
-        val currentMeanLum = calculateMeanLuminance(histogramDataBuffer)
-
-        // Сдвиг скользящего окна по 3 кадрам [предыдущий, текущий, следующий]
-        prevLum = currLum
-        currLum = nextLum
-        nextLum = currentMeanLum
-
-        // Детекция пика (вспышки): текущий кадр ярче предыдущего и следующего на величину порога
-        if (currLum > prevLum + brightnessThreshold && currLum > nextLum + brightnessThreshold) {
-            // Принудительно задаем безопасный диапазон выдержек для предотвращения артефактов rolling shutter
-            //  applyForcedShutterRange(minSafeShutterNs, maxSafeShutterNs)
-            println("hello")
-            // Сохраняем кадр
-            val builder = persistentBuilder ?: return
-            triggerFlashCapture(builder)
-        }
-    }
-    /////////////////
 
     private var deviceOrientationDegrees: Int = 0
 
@@ -321,7 +273,6 @@ class CameraRepository(
     ////////////////////////////
     private var lastLuma = 0.0
     private var bufferedPeakBytes: ByteArray? = null
-    private var flashCaptured = false
 
     private fun getLuma(image: Image): Double {
         val buffer = image.planes[0].buffer
@@ -398,11 +349,12 @@ class CameraRepository(
         lastJpegBytes = bytes
         val decodedBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         val bitmap = decodedBitmap?.let { processCapturedBitmap(it) }
+        val isExternal = appliedCharacteristics?.externalFlash ?: externalFlash
         if (bitmap != null) {
             _characteristicsFlow.update {
                 it?.copy(
                     capturedBitmap = bitmap,
-                    isCaptureRequested = false
+                    isCaptureRequested = isExternal
                 )
             }
         }
@@ -440,28 +392,25 @@ class CameraRepository(
         reader.acquireLatestImage()?.use { image ->
             try {
                 if (externalFlash) {
-                    if (flashCaptured) return@use
                     val luma = getLuma(image)
                     if (lastLuma == 0.0) {
                         lastLuma = luma
                         return@use
                     }
 
-                    val riseThreshold = 20.0
-                    val dropThreshold = 20.0
+                    val threshold = externalFlashPower.toDouble()
 
                     if (bufferedPeakBytes == null) {
-                        if (luma > lastLuma + riseThreshold) {
+                        if (luma > lastLuma + threshold) {
                             bufferedPeakBytes = imageToJpegBytes(image)
                         }
                     } else {
-                        if (luma < lastLuma - dropThreshold) {
-                            flashCaptured = true
+                        if (luma < lastLuma - threshold) {
                             bufferedPeakBytes?.let { peakBytes ->
                                 processAndStoreJpegBytes(peakBytes)
                             } ?: processAndStoreJpeg(image)
-                            detachJpegListener()
-                            restorePreviewRepeatingRequest()
+                            bufferedPeakBytes = null
+                            lastLuma = 0.0
                         }
                     }
                     lastLuma = luma
@@ -746,22 +695,24 @@ class CameraRepository(
 
     fun startPreviewCaptureRequest(characteristics: Characteristics) {
         lastCharacteristics = characteristics.copy(isCaptureRequested = false)
-        cameraThreadManager.handler.removeCallbacksAndMessages(UPDATE_TOKEN)
         val action = Runnable { processPreviewCaptureRequest(characteristics) }
         if (Looper.myLooper() == cameraThreadManager.handler.looper) {
             processPreviewCaptureRequest(characteristics)
         } else {
-            cameraThreadManager.handler.postAtTime(action, UPDATE_TOKEN, SystemClock.uptimeMillis())
+            cameraThreadManager.handler.removeCallbacksAndMessages(UPDATE_TOKEN)
+            cameraThreadManager.handler.postDelayed(action, UPDATE_TOKEN, 0L)
         }
     }
 
     private var externalFlash = false
+    private var externalFlashPower = 100
     private fun processPreviewCaptureRequest(characteristics: Characteristics) {
         val builder = persistentBuilder ?: return
         val session = cameraSession ?: return
         val hw = _characteristicsFlow.value
         val old = appliedCharacteristics
         externalFlash = characteristics.externalFlash
+        externalFlashPower = characteristics.externalFlashPower
         try {
             // 1. БАЛАНС БЕЛОГО
             if (characteristics.wbValue != null) {
@@ -869,7 +820,6 @@ class CameraRepository(
                 }
             } else {
                 detachCaptureListeners()
-                flashCaptured = false
                 bufferedPeakBytes = null
                 lastLuma = 0.0
                 try {
@@ -909,7 +859,6 @@ class CameraRepository(
         try {
             lastLuma = 0.0
             bufferedPeakBytes = null
-            flashCaptured = false
             if (characteristics.saveLocation) {
                 val location = cameraLocationProvider.getCurrentLocation()
                 if (location != null) {
@@ -1062,6 +1011,9 @@ class CameraRepository(
 
     private fun autoSaveCapturedImage() {
         val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return
+        if (!characteristics.isSubscribed) {
+            return
+        }
         val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = characteristics.imgFormat
 
@@ -1263,85 +1215,7 @@ class CameraRepository(
     }
 
 
-    private fun applyForcedShutterRange(minNs: Long, maxNs: Long) {
-        val builder = persistentBuilder ?: return
-        val currentShutter = builder.get(CaptureRequest.SENSOR_EXPOSURE_TIME) ?: 10_000_000L
-        val clampedShutter = currentShutter.coerceIn(minNs, maxNs)
-        builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, clampedShutter)
-        builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(clampedShutter, 33_333_333L))
-        try {
-            cameraSession?.setRepeatingRequest(
-                builder.build(),
-                repeatingCaptureCallback,
-                cameraThreadManager.handler
-            )
-        } catch (e: Exception) {
-            Log.e("CameraRepository", "Forced shutter range error: ${e.message}")
-        }
-    }
 
-    private fun triggerFlashCapture(
-        builder: CaptureRequest.Builder,
-    ) {
-        val session = cameraSession ?: return
-        try {
-            val captureBuilder =
-                cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-                    addTarget(imageReaderJpeg.surface)
-                }
-            imageReaderJpeg.setOnImageAvailableListener(listenerJpeg, cameraThreadManager.handler)
-
-
-            builder.addTarget(captureSurfaceJpeg)
-
-
-            session.capture(builder.build(), object : CameraCaptureSession.CaptureCallback() {
-                override fun onCaptureCompleted(
-                    session: CameraCaptureSession,
-                    request: CaptureRequest,
-                    result: TotalCaptureResult
-                ) {
-                    super.onCaptureCompleted(session, request, result)
-                    lastCaptureResult = result
-                    try {
-                        builder.removeTarget(captureSurfaceJpeg)
-
-                    } catch (_: Exception) {
-                    }
-                    detachCaptureListeners()
-                }
-
-                override fun onCaptureFailed(
-                    session: CameraCaptureSession,
-                    request: CaptureRequest,
-                    failure: CaptureFailure
-                ) {
-                    super.onCaptureFailed(session, request, failure)
-                    try {
-                        builder.removeTarget(captureSurfaceJpeg)
-
-                    } catch (_: Exception) {
-                    }
-                    detachCaptureListeners()
-                }
-            }, cameraThreadManager.handler)
-            session.capture(
-                captureBuilder.build(),
-                object : CameraCaptureSession.CaptureCallback() {
-                    override fun onCaptureCompleted(
-                        session: CameraCaptureSession,
-                        request: CaptureRequest,
-                        result: TotalCaptureResult
-                    ) {
-                        Log.d("CameraRepository", "Flash detected! Frame saved via ImageSaver.")
-                    }
-                },
-                cameraThreadManager.handler
-            )
-        } catch (e: Exception) {
-            Log.e("CameraRepository", "Flash capture error: ${e.message}")
-        }
-    }
 
     private fun updateFocus(
         builder: CaptureRequest.Builder,

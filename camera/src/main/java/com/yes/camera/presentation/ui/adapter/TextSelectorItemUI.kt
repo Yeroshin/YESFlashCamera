@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yes.camera.presentation.model.SelectorItem
 import com.yes.shared.presentation.ui.theme.AppTheme
 
@@ -23,7 +25,14 @@ fun TextSelectorContent(
     val activeColor = AppTheme.colors.primaryAccent
     val normalColor = AppTheme.colors.textPrimary
     val shadowColor = AppTheme.colors.shadow
-    val initialTextSize = AppTheme.dimens.textMedium
+
+    val textSize = remember(item.value) {
+        when {
+            item.value.length >= 6 -> 13.sp
+            item.value.length == 5 -> 14.sp
+            else -> 16.sp
+        }
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -40,12 +49,12 @@ fun TextSelectorContent(
         }
 
         Text(
-            modifier = Modifier.padding(AppTheme.dimens.extraSmall),
+            modifier = Modifier.padding(horizontal = 1.dp, vertical = AppTheme.dimens.extraSmall),
             maxLines = 1,
             textAlign = TextAlign.Center,
             text = item.value,
             style = TextStyle(
-                fontSize = initialTextSize,
+                fontSize = textSize,
                 color = commonColor,
                 shadow = commonShadow
             ),

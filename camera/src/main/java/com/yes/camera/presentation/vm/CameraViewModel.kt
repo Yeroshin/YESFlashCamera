@@ -181,10 +181,9 @@ class CameraViewModel(
         _characteristicsInternal.value = characteristics
         val domainModel = mapper.map(characteristics)
 
-        // 1. Throttled hardware preview request (50ms) to prevent flooding Camera2 setRepeatingRequest during drag
+        // 1. Immediate hardware preview request
         previewJob?.cancel()
         previewJob = useCaseCoroutineScope.launch {
-            delay(50)
             setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
         }
 

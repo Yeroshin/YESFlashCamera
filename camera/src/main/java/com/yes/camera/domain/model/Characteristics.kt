@@ -41,5 +41,6 @@ data class Characteristics(
     val externalFlash: Boolean = false,
     val externalFlashPower: Int = 100,
     val histogramEnabled: Boolean = true,
-    val flashEnabled: Boolean = false
+    val flashEnabled: Boolean = false,
+    val isSubscribed: Boolean = true
 )

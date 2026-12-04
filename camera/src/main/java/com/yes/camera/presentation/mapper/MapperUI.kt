@@ -77,7 +77,7 @@ class MapperUI(
         val standardShutterSpeeds = getSupportedShutterSpeeds(characteristics.shutterRange)
         val standardIsoValues = getSupportedIsoValues(characteristics.isoRange)
 
-        val displayShutter = characteristics.shutterValue ?: characteristics.actualShutter
+        val displayShutter = characteristics.actualShutter ?: characteristics.shutterValue
 
 
         val sortedShutters = standardShutterSpeeds.entries.sortedBy { it.key }
@@ -99,11 +99,11 @@ class MapperUI(
 
 
         ////////////////////
-        val displayIso = characteristics.isoValue ?: characteristics.actualIso
+        val displayIso = characteristics.actualIso ?: characteristics.isoValue
         val isoValue = displayIso?.let { i -> standardIsoValues.minByOrNull { abs(it - i) } }
         val isoPosition = isoValue?.let { standardIsoValues.indexOf(it) } ?: 0
 
-        val displayWb = characteristics.wbValue ?: characteristics.actualWbKelvin
+        val displayWb = characteristics.actualWbKelvin?.takeIf { it > 0 } ?: characteristics.wbValue
         val wbValueStr = displayWb?.let { "${it}K" } ?: "A"
         val wbPosition = displayWb?.let { w ->
             val closest = standardWbValues.minByOrNull { abs(it - w) }
@@ -125,7 +125,7 @@ class MapperUI(
 
         val focusValues =
             generateFocusValues(characteristics.maxFocusValue, characteristics.minFocusValue, 1f)
-        val displayFocus = characteristics.focusValue ?: characteristics.actualFocusDistance
+        val displayFocus = characteristics.actualFocusDistance ?: characteristics.focusValue
         val focusPosition = displayFocus?.let { f ->
             val closest = focusValues.minByOrNull { abs(it - f) }
             focusValues.indexOf(closest)
@@ -180,6 +180,7 @@ class MapperUI(
             externalFlashPower = characteristics.externalFlashPower,
             histogramEnabled = characteristics.histogramEnabled,
             flashEnabled = characteristics.flashEnabled,
+            isSubscribed = characteristics.isSubscribed,
             touchPoint = characteristics.touchPoint?.let {
                 if (it.size >= 2) Offset(it[0], it[1]) else null
             } ?: Offset(0.5f, 0.5f),
@@ -292,55 +293,23 @@ class MapperUI(
         return intent.copy(
             backCamera = reality.backCamera ?: intent.backCamera,
             flashEnabled = intent.flashEnabled,
-            isShutterAuto = hardwareMapped.isShutterAuto,
-            isIsoAuto = hardwareMapped.isIsoAuto,
-            isWbAuto = hardwareMapped.isWbAuto,
-            isFocusAuto = hardwareMapped.isFocusAuto,
+            isShutterAuto = intent.isShutterAuto,
+            isIsoAuto = intent.isIsoAuto,
+            isWbAuto = intent.isWbAuto,
+            isFocusAuto = intent.isFocusAuto,
 
-            shutterValue = if (hardwareMapped.isShutterAuto) {
-                hardwareMapped.shutterValue
-            } else {
-                intent.shutterValue?.takeIf { it.isNotBlank() } ?: hardwareMapped.shutterValue
-            },
-            shutterPosition = if (hardwareMapped.isShutterAuto) {
-                hardwareMapped.shutterPosition
-            } else {
-                if (intent.shutterValue.isNullOrBlank()) hardwareMapped.shutterPosition else intent.shutterPosition
-            },
+            shutterValue = if (intent.isShutterAuto) hardwareMapped.shutterValue else intent.shutterValue,
+            shutterPosition = if (intent.isShutterAuto) hardwareMapped.shutterPosition else intent.shutterPosition,
 
-            isoValue = if (hardwareMapped.isIsoAuto) {
-                hardwareMapped.isoValue
-            } else {
-                intent.isoValue?.takeIf { it.isNotBlank() } ?: hardwareMapped.isoValue
-            },
-            isoPosition = if (hardwareMapped.isIsoAuto) {
-                hardwareMapped.isoPosition
-            } else {
-                if (intent.isoValue.isNullOrBlank()) hardwareMapped.isoPosition else intent.isoPosition
-            },
+            isoValue = if (intent.isIsoAuto) hardwareMapped.isoValue else intent.isoValue,
+            isoPosition = if (intent.isIsoAuto) hardwareMapped.isoPosition else intent.isoPosition,
 
-            wbValue = if (hardwareMapped.isWbAuto) {
-                hardwareMapped.wbValue
-            } else {
-                intent.wbValue?.takeIf { it.isNotBlank() } ?: hardwareMapped.wbValue
-            },
-            wbPosition = if (hardwareMapped.isWbAuto) {
-                hardwareMapped.wbPosition
-            } else {
-                if (intent.wbValue.isNullOrBlank()) hardwareMapped.wbPosition else intent.wbPosition
-            },
+            wbValue = if (intent.isWbAuto) hardwareMapped.wbValue else intent.wbValue,
+            wbPosition = if (intent.isWbAuto) hardwareMapped.wbPosition else intent.wbPosition,
             wbMode = intent.wbMode ?: hardwareMapped.wbMode,
 
-            focusValue = if (hardwareMapped.isFocusAuto) {
-                hardwareMapped.focusValue
-            } else {
-                intent.focusValue?.takeIf { it.isNotBlank() } ?: hardwareMapped.focusValue
-            },
-            focusPosition = if (hardwareMapped.isFocusAuto) {
-                hardwareMapped.focusPosition
-            } else {
-                if (intent.focusValue.isNullOrBlank()) hardwareMapped.focusPosition else intent.focusPosition
-            },
+            focusValue = if (intent.isFocusAuto) hardwareMapped.focusValue else intent.focusValue,
+            focusPosition = if (intent.isFocusAuto) hardwareMapped.focusPosition else intent.focusPosition,
             focusMode = intent.focusMode ?: hardwareMapped.focusMode,
 
             resolution = hardwareMapped.resolution,
@@ -351,45 +320,13 @@ class MapperUI(
             externalFlash = hardwareMapped.externalFlash,
             externalFlashPower = hardwareMapped.externalFlashPower,
             histogramEnabled = hardwareMapped.histogramEnabled,
+            isSubscribed = intent.isSubscribed,
             histogramData = hardwareMapped.histogramData,
             isFocused = hardwareMapped.isFocused,
             capturedBitmap = reality.capturedBitmap,
             isCaptureRequested = intent.isCaptureRequested || reality.isCaptureRequested,
 
-            characteristicsItems = persistentListOf(
-                RadioGroupItem.TextItem(
-                    SettingsItem.SHUTTER,
-                    "SHUTTER",
-                    if (intent.isShutterAuto) hardwareMapped.shutterValue
-                        ?: "" else intent.shutterValue ?: ""
-                ),
-                RadioGroupItem.TextItem(
-                    SettingsItem.ISO,
-                    "ISO",
-                    if (intent.isIsoAuto) (hardwareMapped.isoValue ?: "") else (intent.isoValue
-                        ?: "")
-                ),
-                (hardwareMapped.characteristicsItems.firstOrNull { it.id == SettingsItem.WB }
-                    ?: RadioGroupItem.TextItem(SettingsItem.WB, "WB", "A")),
-                if (intent.isFocusAuto) {
-                    RadioGroupItem.IconItem(
-                        SettingsItem.FOCUS,
-                        "FOCUS",
-                        getFocusIconRes(intent.focusMode ?: hardwareMapped.focusMode)
-                    )
-                } else {
-                    RadioGroupItem.TextItem(
-                        SettingsItem.FOCUS,
-                        "FOCUS",
-                        intent.focusValue?.takeIf { it.isNotBlank() } ?: hardwareMapped.focusValue
-                        ?: "")
-                },
-                RadioGroupItem.TextItem(
-                    SettingsItem.MAGNIFIER,
-                    "MAGNIFIER",
-                    intent.magnifierValue ?: "1"
-                )
-            )
+            characteristicsItems = hardwareMapped.characteristicsItems
         )
     }
 
@@ -466,7 +403,8 @@ class MapperUI(
             externalFlash = characteristics.externalFlash,
             externalFlashPower = characteristics.externalFlashPower,
             histogramEnabled = characteristics.histogramEnabled,
-            flashEnabled = characteristics.flashEnabled
+            flashEnabled = characteristics.flashEnabled,
+            isSubscribed = characteristics.isSubscribed
         )
     }
 

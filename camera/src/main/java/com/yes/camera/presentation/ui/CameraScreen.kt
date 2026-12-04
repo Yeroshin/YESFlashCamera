@@ -271,6 +271,17 @@ fun CameraScreen(
         ) {
             val characteristicsFlow = (currentState as? CameraContract.CameraState.Success)?.characteristicsFlow
             
+            LaunchedEffect(isSubscribed) {
+                val currentChars = characteristicsFlow?.value ?: CharacteristicsUI()
+                if (currentChars.isSubscribed != isSubscribed) {
+                    cameraViewModel.setEvent(
+                        CameraContract.Event.OnSetCharacteristics(
+                            currentChars.copy(isSubscribed = isSubscribed)
+                        )
+                    )
+                }
+            }
+
             // We only collect fullScreen and aspectRatio here to minimize recompositions.
             // Even better: use collectAsState with a selector if available, or map it.
             // For now, let's just collect the whole thing but be aware of the performance.

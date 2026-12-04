@@ -80,6 +80,7 @@ class SubscribeCameraSettingsUseCase(
                 externalFlash = settings.externalFlash,
                 externalFlashPower = settings.externalFlashPower,
                 histogramEnabled = settings.histogramEnabled,
+                isSubscribed = base.isSubscribed,
                 histogramData = histogram
             )
         }.catch { e ->
