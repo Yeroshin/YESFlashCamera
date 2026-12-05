@@ -910,13 +910,8 @@ class CameraRepository(
                         failure: CaptureFailure
                     ) {
                         super.onCaptureFailed(session, request, failure)
-                        try {
-                            builder.removeTarget(captureSurfaceJpeg)
-
-                        } catch (_: Exception) {
-                        }
-                        detachCaptureListeners()
-                        restorePreviewRepeatingRequest()
+                        Log.w("CameraRepository", "External flash repeating request capture failed: ${failure.reason}")
+                        // Do not detach listeners on repeating request frame drop
                     }
                 },
                 cameraThreadManager.handler
