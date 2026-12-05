@@ -4,12 +4,11 @@
     <!-- Permission declarations -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!-- Для чтения видео (опционально, если нужно) -->
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+
 
     <!-- Для полного доступа к внешнему хранилищу (Android 11+, API 30) -->
     <!-- ВАЖНО: Это опасное разрешение, приложению может потребоваться одобрение Google Play или быть системным.

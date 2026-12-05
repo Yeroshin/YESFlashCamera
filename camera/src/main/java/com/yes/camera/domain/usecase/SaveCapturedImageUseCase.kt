@@ -23,6 +23,9 @@ class SaveCapturedImageUseCase(
             if (it.width > 0 && it.height > 0) it else Dimensions(4000, 3000)
         }
         val format = characteristics.imgFormat
+        val isSubscribed = characteristics.isSubscribed
+
+        cameraRepository.updateIsSubscribed(isSubscribed)
 
         cameraRepository.saveCapturedImage(
             savePath = path,

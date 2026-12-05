@@ -401,36 +401,38 @@ fun CameraScreenSuccess(
                 renderer = renderer,
                 onAutoToggle = {
                     val updated = when (characteristics.selectedCategory) {
-                        SettingsItem.SHUTTER -> characteristics.copy(isShutterAuto = !characteristics.isShutterAuto)
-                        SettingsItem.ISO -> characteristics.copy(isIsoAuto = !characteristics.isIsoAuto)
+                        SettingsItem.SHUTTER -> characteristics.copy(isShutterAuto = !characteristics.isShutterAuto, isSubscribed = isSubscribed)
+                        SettingsItem.ISO -> characteristics.copy(isIsoAuto = !characteristics.isIsoAuto, isSubscribed = isSubscribed)
                         SettingsItem.WB -> characteristics.copy(
                             isWbAuto = !characteristics.isWbAuto,
-                            wbMode = characteristics.wbMode ?: ModeItem.WbItem.AUTO
+                            wbMode = characteristics.wbMode ?: ModeItem.WbItem.AUTO,
+                            isSubscribed = isSubscribed
                         )
                         SettingsItem.FOCUS -> characteristics.copy(
                             isFocusAuto = !characteristics.isFocusAuto,
-                            focusMode = characteristics.focusMode ?: ModeItem.FocusItem.CONTINUOUS
+                            focusMode = characteristics.focusMode ?: ModeItem.FocusItem.CONTINUOUS,
+                            isSubscribed = isSubscribed
                         )
                         else -> null
                     }
                     updated?.let(onSetCharacteristic)
                 },
                 onWbModeClick = { mode: ModeItem.WbItem ->
-                    val updated = characteristics.copy(isWbAuto = true, wbValue = null, wbMode = mode)
+                    val updated = characteristics.copy(isWbAuto = true, wbValue = null, wbMode = mode, isSubscribed = isSubscribed)
                     onSetCharacteristic(updated)
                 },
                 onFocusModeClick = { mode: ModeItem.FocusItem ->
-                    val updated = characteristics.copy(isFocusAuto = true, focusValue = null, focusMode = mode)
+                    val updated = characteristics.copy(isFocusAuto = true, focusValue = null, focusMode = mode, isSubscribed = isSubscribed)
                     onSetCharacteristic(updated)
                 },
                 onValueIndexChanged = { index: Int, newValue: String?, isUserAction: Boolean ->
                     if (isUserAction || isAutoForCategory || characteristics.selectedCategory == SettingsItem.MAGNIFIER) {
                         val updated = when (characteristics.selectedCategory) {
-                            SettingsItem.SHUTTER -> characteristics.copy(isShutterAuto = false, shutterValue = newValue, shutterPosition = index)
-                            SettingsItem.ISO -> characteristics.copy(isIsoAuto = false, isoValue = newValue, isoPosition = index)
-                            SettingsItem.WB -> characteristics.copy(isWbAuto = false, wbValue = newValue, wbPosition = index)
-                            SettingsItem.FOCUS -> characteristics.copy(isFocusAuto = false, focusValue = newValue, focusPosition = index)
-                            SettingsItem.MAGNIFIER -> characteristics.copy(magnifierValue = newValue)
+                            SettingsItem.SHUTTER -> characteristics.copy(isShutterAuto = false, shutterValue = newValue, shutterPosition = index, isSubscribed = isSubscribed)
+                            SettingsItem.ISO -> characteristics.copy(isIsoAuto = false, isoValue = newValue, isoPosition = index, isSubscribed = isSubscribed)
+                            SettingsItem.WB -> characteristics.copy(isWbAuto = false, wbValue = newValue, wbPosition = index, isSubscribed = isSubscribed)
+                            SettingsItem.FOCUS -> characteristics.copy(isFocusAuto = false, focusValue = newValue, focusPosition = index, isSubscribed = isSubscribed)
+                            SettingsItem.MAGNIFIER -> characteristics.copy(magnifierValue = newValue, isSubscribed = isSubscribed)
                         }
                         onSetCharacteristic(updated)
                     }

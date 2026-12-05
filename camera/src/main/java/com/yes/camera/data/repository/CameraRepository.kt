@@ -109,6 +109,14 @@ class CameraRepository(
         lastRawBytes = null
     }
 
+    fun updateIsSubscribed(isSubscribed: Boolean) {
+        _characteristicsFlow.update { it?.copy(isSubscribed = isSubscribed) }
+        if (::lastCharacteristics.isInitialized) {
+            lastCharacteristics = lastCharacteristics.copy(isSubscribed = isSubscribed)
+        }
+        appliedCharacteristics = appliedCharacteristics?.copy(isSubscribed = isSubscribed)
+    }
+
     private val histogramDataBuffer = ByteArray(320 * 240)
     private val _histogramBufferFlow =
         MutableSharedFlow<ByteArray>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)

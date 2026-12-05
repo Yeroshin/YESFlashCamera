@@ -320,7 +320,7 @@ class MapperUI(
             externalFlash = hardwareMapped.externalFlash,
             externalFlashPower = hardwareMapped.externalFlashPower,
             histogramEnabled = hardwareMapped.histogramEnabled,
-            isSubscribed = intent.isSubscribed,
+            isSubscribed = reality.isSubscribed,
             histogramData = hardwareMapped.histogramData,
             isFocused = hardwareMapped.isFocused,
             capturedBitmap = reality.capturedBitmap,
