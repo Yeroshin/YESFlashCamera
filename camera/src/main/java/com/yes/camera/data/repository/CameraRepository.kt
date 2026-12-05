@@ -99,9 +99,10 @@ class CameraRepository(
     fun subscribeCameraSettings(): StateFlow<Characteristics?> = _characteristicsFlow
 
     fun clearCapturedBitmap() {
-        _characteristicsFlow.update { it?.copy(capturedBitmap = null, isCaptureRequested = false) }
+        val isExternal = appliedCharacteristics?.externalFlash ?: externalFlash
+        _characteristicsFlow.update { it?.copy(capturedBitmap = null, isCaptureRequested = isExternal) }
         if (::lastCharacteristics.isInitialized) {
-            lastCharacteristics = lastCharacteristics.copy(isCaptureRequested = false)
+            lastCharacteristics = lastCharacteristics.copy(isCaptureRequested = isExternal)
         }
         lastCapturedBitmap = null
         lastJpegBytes = null
@@ -271,7 +272,7 @@ class CameraRepository(
     private var lastJpegBytes: ByteArray? = null
 
     ////////////////////////////
-    private var lastLuma = 0.0
+    private var baseLuma = 0.0
     private var bufferedPeakBytes: ByteArray? = null
 
     private fun getLuma(image: Image): Double {
@@ -359,6 +360,9 @@ class CameraRepository(
             }
         }
         autoSaveCapturedImage()
+        try {
+            imageReaderJpeg.setOnImageAvailableListener(listenerJpeg, cameraThreadManager.handler)
+        } catch (_: Exception) {}
     }
 
     private fun processAndStoreJpeg(image: Image) {
@@ -393,27 +397,32 @@ class CameraRepository(
             try {
                 if (externalFlash) {
                     val luma = getLuma(image)
-                    if (lastLuma == 0.0) {
-                        lastLuma = luma
+                    if (baseLuma == 0.0) {
+                        baseLuma = luma
+                        Log.d("ExternalFlash", "Initialized baseLuma = $baseLuma")
                         return@use
                     }
 
                     val threshold = externalFlashPower.toDouble()
 
                     if (bufferedPeakBytes == null) {
-                        if (luma > lastLuma + threshold) {
+                        if (luma > baseLuma + threshold) {
+                            Log.d("ExternalFlash", "FLASH PEAK DETECTED! luma=$luma, baseLuma=$baseLuma, threshold=$threshold")
                             bufferedPeakBytes = imageToJpegBytes(image)
+                        } else {
+                            baseLuma = luma
                         }
                     } else {
-                        if (luma < lastLuma - threshold) {
+                        if (luma < baseLuma + threshold) {
+                            Log.d("ExternalFlash", "FLASH DROP DETECTED! luma=$luma, baseLuma=$baseLuma, saving frame...")
                             bufferedPeakBytes?.let { peakBytes ->
                                 processAndStoreJpegBytes(peakBytes)
                             } ?: processAndStoreJpeg(image)
+                            baseLuma = luma
                             bufferedPeakBytes = null
-                            lastLuma = 0.0
+                            return@use
                         }
                     }
-                    lastLuma = luma
                 } else {
                     processAndStoreJpeg(image)
                     detachJpegListener()
@@ -694,7 +703,7 @@ class CameraRepository(
     private val UPDATE_TOKEN = Any()
 
     fun startPreviewCaptureRequest(characteristics: Characteristics) {
-        lastCharacteristics = characteristics.copy(isCaptureRequested = false)
+        lastCharacteristics = characteristics
         val action = Runnable { processPreviewCaptureRequest(characteristics) }
         if (Looper.myLooper() == cameraThreadManager.handler.looper) {
             processPreviewCaptureRequest(characteristics)
@@ -821,7 +830,7 @@ class CameraRepository(
             } else {
                 detachCaptureListeners()
                 bufferedPeakBytes = null
-                lastLuma = 0.0
+                baseLuma = 0.0
                 try {
                     builder.removeTarget(captureSurfaceJpeg)
                     builder.removeTarget(captureSurfaceRaw)
@@ -857,7 +866,8 @@ class CameraRepository(
         characteristics: Characteristics
     ) {
         try {
-            lastLuma = 0.0
+            Log.d("ExternalFlash", "executeExternalFlashStillCapture invoked!")
+            baseLuma = 0.0
             bufferedPeakBytes = null
             if (characteristics.saveLocation) {
                 val location = cameraLocationProvider.getCurrentLocation()

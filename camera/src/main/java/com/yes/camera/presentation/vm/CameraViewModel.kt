@@ -139,7 +139,8 @@ class CameraViewModel(
             onError = { Log.e(TAG, "Clear captured bitmap error: ${it.message}") },
             block = {
                 clearCapturedBitmapUseCase()
-                _characteristicsInternal.update { it.copy(capturedBitmap = null, isCaptureRequested = false) }
+                val isExternal = _characteristicsInternal.value.externalFlash
+                _characteristicsInternal.update { it.copy(capturedBitmap = null, isCaptureRequested = isExternal) }
                 setState {
                     copy(
                         state = CameraState.Success(
