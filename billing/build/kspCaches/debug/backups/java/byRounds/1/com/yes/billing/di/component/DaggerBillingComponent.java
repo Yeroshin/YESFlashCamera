@@ -1,5 +1,6 @@
 package com.yes.billing.di.component;
 
+import android.content.Context;
 import com.yes.billing.data.repository.BillingRepository;
 import com.yes.billing.di.module.BillingModule;
 import com.yes.billing.di.module.BillingModule_ProvidesBillingRepositoryFactory;
@@ -16,8 +17,10 @@ import com.yes.billing.presentation.vm.BillingViewModel;
 import com.yes.shared.di.component.SharedComponent;
 import com.yes.shared.presentation.vm.BaseDependency;
 import dagger.internal.DaggerGenerated;
+import dagger.internal.DoubleCheck;
 import dagger.internal.Preconditions;
 import javax.annotation.processing.Generated;
+import javax.inject.Provider;
 
 @DaggerGenerated
 @Generated(
@@ -72,36 +75,57 @@ public final class DaggerBillingComponent {
 
     private final BillingComponentImpl billingComponentImpl = this;
 
+    private Provider<Context> providesContextProvider;
+
+    private Provider<BillingRepository> providesBillingRepositoryProvider;
+
     private BillingComponentImpl(BillingModule billingModuleParam,
         SharedComponent sharedComponentParam) {
       this.billingModule = billingModuleParam;
       this.sharedComponent = sharedComponentParam;
+      initialize(billingModuleParam, sharedComponentParam);
 
-    }
-
-    private BillingRepository billingRepository() {
-      return BillingModule_ProvidesBillingRepositoryFactory.providesBillingRepository(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesContext()));
     }
 
     private GetSubscriptionStatusUseCase getSubscriptionStatusUseCase() {
-      return BillingModule_ProvidesGetSubscriptionStatusUseCaseFactory.providesGetSubscriptionStatusUseCase(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesIoDispatcher()), billingRepository());
+      return BillingModule_ProvidesGetSubscriptionStatusUseCaseFactory.providesGetSubscriptionStatusUseCase(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesIoDispatcher()), providesBillingRepositoryProvider.get());
     }
 
     private QueryProductsUseCase queryProductsUseCase() {
-      return BillingModule_ProvidesQueryProductsUseCaseFactory.providesQueryProductsUseCase(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesIoDispatcher()), billingRepository());
+      return BillingModule_ProvidesQueryProductsUseCaseFactory.providesQueryProductsUseCase(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesIoDispatcher()), providesBillingRepositoryProvider.get());
     }
 
     private LaunchBillingFlowUseCase launchBillingFlowUseCase() {
-      return BillingModule_ProvidesLaunchBillingFlowUseCaseFactory.providesLaunchBillingFlowUseCase(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesIoDispatcher()), billingRepository());
+      return BillingModule_ProvidesLaunchBillingFlowUseCaseFactory.providesLaunchBillingFlowUseCase(billingModule, Preconditions.checkNotNullFromComponent(sharedComponent.providesIoDispatcher()), providesBillingRepositoryProvider.get());
     }
 
     private BillingViewModel.Factory billingViewModelFactory() {
       return BillingModule_ProvidesBillingViewModelFactoryFactory.providesBillingViewModelFactory(billingModule, getSubscriptionStatusUseCase(), queryProductsUseCase(), launchBillingFlowUseCase(), BillingModule_ProvidesMapperUIFactory.providesMapperUI(billingModule));
     }
 
+    @SuppressWarnings("unchecked")
+    private void initialize(final BillingModule billingModuleParam,
+        final SharedComponent sharedComponentParam) {
+      this.providesContextProvider = new ProvidesContextProvider(sharedComponentParam);
+      this.providesBillingRepositoryProvider = DoubleCheck.provider(BillingModule_ProvidesBillingRepositoryFactory.create(billingModuleParam, providesContextProvider));
+    }
+
     @Override
     public BaseDependency getDependency() {
       return BillingModule_ProvidesDependencyFactory.providesDependency(billingModule, billingViewModelFactory());
+    }
+
+    private static final class ProvidesContextProvider implements Provider<Context> {
+      private final SharedComponent sharedComponent;
+
+      ProvidesContextProvider(SharedComponent sharedComponent) {
+        this.sharedComponent = sharedComponent;
+      }
+
+      @Override
+      public Context get() {
+        return Preconditions.checkNotNullFromComponent(sharedComponent.providesContext());
+      }
     }
   }
 }

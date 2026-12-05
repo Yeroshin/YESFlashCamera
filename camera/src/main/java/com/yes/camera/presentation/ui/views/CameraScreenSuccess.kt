@@ -77,7 +77,7 @@ fun CameraScreenSuccess(
     onSwitchCamera: () -> Unit = {},
     onThumbnailClick: (Bitmap) -> Unit = {},
     onClearCapturedBitmap: () -> Unit = {},
-    isSubscribed: Boolean = true,
+    isSubscribed: Boolean = false,
     onBillingClick: () -> Unit = {}
 ) {
     val characteristics by characteristicsFlow.collectAsState()

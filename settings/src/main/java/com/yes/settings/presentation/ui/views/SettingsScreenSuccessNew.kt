@@ -94,7 +94,7 @@ fun SettingsScreenSuccessNew(
     settingsUI: SettingsUI,
     onBackClick: () -> Unit,
     onSettingsChanged: (SettingsUI) -> Unit,
-    isSubscribed: Boolean = true,
+    isSubscribed: Boolean = false,
     onBillingClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {

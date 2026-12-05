@@ -1016,7 +1016,7 @@ class CameraRepository(
 
     private fun autoSaveCapturedImage() {
         val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return
-        if (!characteristics.isSubscribed) {
+        if (characteristics.externalFlash && !characteristics.isSubscribed) {
             return
         }
         val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }

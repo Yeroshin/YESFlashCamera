@@ -59,12 +59,14 @@ class OpenCameraUseCase(
 
         // 10. Запускаем сессию в camerarepository
         val settingsCharacteristics = settingsRepository.getCharacteristics()
+        val currentSubscribed = cameraRepository.subscribeCameraSettings().value?.isSubscribed ?: false
         cameraRepository.startSession(
             params.glSurfaceTexture,
             settingsCharacteristics.copy(
                 backCamera = targetBack,
                 resolution = selectedResolution,
-                supportsRaw = hardwareInfo.supportsRaw
+                supportsRaw = hardwareInfo.supportsRaw,
+                isSubscribed = currentSubscribed
             )
         )
     }
