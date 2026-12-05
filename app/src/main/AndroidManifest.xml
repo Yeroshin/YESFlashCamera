@@ -10,10 +10,7 @@
 
 
 
-    <!-- Для полного доступа к внешнему хранилищу (Android 11+, API 30) -->
-    <!-- ВАЖНО: Это опасное разрешение, приложению может потребоваться одобрение Google Play или быть системным.
-         Пользователи должны явно одобрить в настройках приложения. Динамический запрос обязателен. -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
 
     <!-- A camera with (optional) RAW capability is required to use this application -->
     <uses-feature android:name="android.hardware.camera.any" />
