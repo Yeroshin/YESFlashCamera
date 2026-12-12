@@ -70,8 +70,8 @@ fun CameraScreenSuccess(
     previewSize: IntSize = IntSize.Zero,
     previewPosition: Offset = Offset.Zero,
     onSettingsClick: () -> Unit,
-    onStartVideoRecord: (enabled: Boolean) -> Unit,
-    onSingleCapture: () -> Unit,
+    onStartVideoRecord: (enabled: Boolean, isSubscribed: Boolean) -> Unit,
+    onSingleCapture: (isSubscribed: Boolean) -> Unit,
     onSetCharacteristic: (characteristics: CharacteristicsUI) -> Unit,
     onSelectCategory: (category: SettingsItem) -> Unit,
     onSwitchCamera: () -> Unit = {},
@@ -493,9 +493,9 @@ fun CameraScreenSuccess(
                     onClick = {
                         if (characteristics.externalFlash) {
                             isRecordEnabled = !isRecordEnabled
-                            onStartVideoRecord(isRecordEnabled)
+                            onStartVideoRecord(isRecordEnabled, isSubscribed)
                         } else {
-                            onSingleCapture()
+                            onSingleCapture(isSubscribed)
                         }
                     }
                 )
@@ -538,8 +538,8 @@ fun CameraScreenSuccessPreview() {
                 renderer = renderer,
                 characteristicsFlow = stateFlow,
                 onSettingsClick = {},
-                onStartVideoRecord = {},
-                onSingleCapture = {},
+                onStartVideoRecord = { _, _ -> },
+                onSingleCapture = { _ -> },
                 onSetCharacteristic = {},
                 onSelectCategory = {}
             )

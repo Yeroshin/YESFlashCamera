@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 class CameraContract {
     sealed class Event : UiEvent {
         data object OnGetOffers : Event()
-        data class OnStartVideoRecord(val enabled:Boolean) : Event()
-        data object OnSingleCapture : Event()
+        data class OnStartVideoRecord(val enabled: Boolean, val isSubscribed: Boolean = false) : Event()
+        data class OnSingleCapture(val isSubscribed: Boolean = false) : Event()
         data object OnSaveCapturedImage : Event()
         data object OnCancelCapturedImage : Event()
         data class OnShowCapturedPreview(val bitmap: Bitmap) : Event()

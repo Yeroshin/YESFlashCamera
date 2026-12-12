@@ -361,11 +361,11 @@ fun CameraScreen(
                             cameraViewModel.setEvent(CameraContract.Event.OnCloseCamera)
                             onSettingsClick()
                         },
-                        onStartVideoRecord = { enabled ->
-                            cameraViewModel.setEvent(CameraContract.Event.OnStartVideoRecord(enabled))
+                        onStartVideoRecord = { enabled, isSubscribedVal ->
+                            cameraViewModel.setEvent(CameraContract.Event.OnStartVideoRecord(enabled, isSubscribedVal))
                         },
-                        onSingleCapture = {
-                            cameraViewModel.setEvent(CameraContract.Event.OnSingleCapture)
+                        onSingleCapture = { isSubscribedVal ->
+                            cameraViewModel.setEvent(CameraContract.Event.OnSingleCapture(isSubscribedVal))
                         },
                         onSetCharacteristic = { characteristics ->
                             cameraViewModel.setEvent(

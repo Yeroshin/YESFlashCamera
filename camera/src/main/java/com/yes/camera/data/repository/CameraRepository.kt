@@ -511,7 +511,8 @@ class CameraRepository(
                 override fun onOpened(camera: CameraDevice) {
                     cameraDevice = camera
                     cameraCharacteristics = cameraManager.getCameraCharacteristics(camera.id)
-                    _characteristicsFlow.value = getCameraCharacteristics(camera.id)
+                    val currentSubscribed = _characteristicsFlow.value?.isSubscribed ?: false
+                    _characteristicsFlow.value = getCameraCharacteristics(camera.id).copy(isSubscribed = currentSubscribed)
                 }
 
                 override fun onDisconnected(camera: CameraDevice) = camera.close()
@@ -775,6 +776,11 @@ class CameraRepository(
             }
 
             appliedCharacteristics = characteristics
+            _characteristicsFlow.update { current ->
+                (current ?: characteristics).copy(
+                    isSubscribed = characteristics.isSubscribed || (current?.isSubscribed == true)
+                )
+            }
 
             val capabilities =
                 cameraCharacteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)

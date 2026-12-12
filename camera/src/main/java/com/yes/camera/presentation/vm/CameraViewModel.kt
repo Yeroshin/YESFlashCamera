@@ -69,11 +69,11 @@ class CameraViewModel(
             }
 
             is Event.OnStartVideoRecord -> {
-                startVideoRecord(event.enabled)
+                startVideoRecord(event.enabled, event.isSubscribed)
             }
 
-            Event.OnSingleCapture -> {
-                performSingleCapture()
+            is Event.OnSingleCapture -> {
+                performSingleCapture(event.isSubscribed)
             }
 
             Event.OnSaveCapturedImage -> {
@@ -102,18 +102,24 @@ class CameraViewModel(
         }
     }
 
-    private fun startVideoRecord(enabled: Boolean) {
-        val captureCharacteristics = _characteristicsInternal.value.copy(isCaptureRequested = enabled)
-        _characteristicsInternal.update { it.copy(isCaptureRequested = enabled) }
+    private fun startVideoRecord(enabled: Boolean, isSubscribed: Boolean) {
+        val captureCharacteristics = _characteristicsInternal.value.copy(
+            isCaptureRequested = enabled,
+            isSubscribed = isSubscribed
+        )
+        _characteristicsInternal.update { it.copy(isCaptureRequested = enabled, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
         useCaseCoroutineScope.launch {
             setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
         }
     }
 
-    private fun performSingleCapture() {
-        val captureCharacteristics = _characteristicsInternal.value.copy(isCaptureRequested = true)
-        _characteristicsInternal.update { it.copy(isCaptureRequested = false) }
+    private fun performSingleCapture(isSubscribed: Boolean) {
+        val captureCharacteristics = _characteristicsInternal.value.copy(
+            isCaptureRequested = true,
+            isSubscribed = isSubscribed
+        )
+        _characteristicsInternal.update { it.copy(isCaptureRequested = false, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
         useCaseCoroutineScope.launch {
             setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
