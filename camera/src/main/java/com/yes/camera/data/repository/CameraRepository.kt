@@ -87,7 +87,7 @@ class CameraRepository(
     private lateinit var histogramSurface: Surface
     private lateinit var captureSurfaceJpeg: Surface
     private lateinit var captureSurfaceRaw: Surface
-    private lateinit var captureExternalFlashSurface: Surface
+
 
     private val cameraLocationProvider by lazy { CameraLocationProvider(context) }
 
@@ -109,13 +109,7 @@ class CameraRepository(
         lastRawBytes = null
     }
 
-    fun updateIsSubscribed(isSubscribed: Boolean) {
-        _characteristicsFlow.update { it?.copy(isSubscribed = isSubscribed) }
-        if (::lastCharacteristics.isInitialized) {
-            lastCharacteristics = lastCharacteristics.copy(isSubscribed = isSubscribed)
-        }
-        appliedCharacteristics = appliedCharacteristics?.copy(isSubscribed = isSubscribed)
-    }
+
 
     private val histogramDataBuffer = ByteArray(320 * 240)
     private val _histogramBufferFlow =
@@ -230,41 +224,7 @@ class CameraRepository(
         }
     }
 
-    private fun jpegToBitmap(image: Image): Bitmap? {
-        val buffer = image.planes[0].buffer
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        return processCapturedBitmap(bitmap)
-    }
 
-    private fun yuv420ToBitmap(image: Image): Bitmap? {
-        return try {
-            val yBuffer = image.planes[0].buffer
-            val uBuffer = image.planes[1].buffer
-            val vBuffer = image.planes[2].buffer
-
-            val ySize = yBuffer.remaining()
-            val uSize = uBuffer.remaining()
-            val vSize = vBuffer.remaining()
-
-            val nv21 = ByteArray(ySize + uSize + vSize)
-            yBuffer.get(nv21, 0, ySize)
-            vBuffer.get(nv21, ySize, vSize)
-            uBuffer.get(nv21, ySize + vSize, uSize)
-
-            val yuvImage = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
-            val out = ByteArrayOutputStream()
-            yuvImage.compressToJpeg(Rect(0, 0, image.width, image.height), 100, out)
-            val imageBytes = out.toByteArray()
-            val bitmap =
-                BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size) ?: return null
-            processCapturedBitmap(bitmap)
-        } catch (e: Exception) {
-            Log.e("CameraRepository", "Error converting YUV to Bitmap: ${e.message}")
-            null
-        }
-    }
 
     private fun detachCaptureListeners() {
         try {
@@ -1522,19 +1482,7 @@ class CameraRepository(
     private var captureDeferred: CompletableDeferred<Bitmap?>? = null
 
 
-    fun saveCapturedImage(
-        savePath: String,
-        formatStr: String,
-        width: Int,
-        height: Int
-    ) {
-        val format = when (formatStr.lowercase()) {
-            "dng", "raw" -> ImgFormat.DNG
-            "jpeg+dng", "jpeg+raw", "jpegdng", "jpeg_dng" -> ImgFormat.JPEGDNG
-            else -> ImgFormat.JPEG
-        }
-        saveCapturedImage(savePath, format, Dimensions(width, height))
-    }
+
 }
 
 object ImageSaver {
