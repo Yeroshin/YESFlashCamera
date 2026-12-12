@@ -1,7 +1,6 @@
 package com.yes.camera.data.repository
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.location.Location
 import androidx.exifinterface.media.ExifInterface
@@ -21,7 +20,6 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
-import android.hardware.camera2.DngCreator
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.ColorSpaceTransform
 import android.hardware.camera2.params.MeteringRectangle
@@ -30,15 +28,12 @@ import android.hardware.camera2.params.RggbChannelVector
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Looper
 import android.os.VibrationEffect
 import java.nio.ByteBuffer
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import android.view.OrientationEventListener
@@ -49,6 +44,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.yes.camera.data.repository.AutoExposure.getIsoPriorityWithClassicSteps
 import com.yes.camera.data.repository.AutoExposure.getShutterPriorityWithClassicSteps
 import com.yes.camera.domain.model.Characteristics
+import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
@@ -60,7 +56,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -76,7 +74,8 @@ class CameraRepository(
     private val cameraThreadManager: CameraThreadManager,
     private val context: Context,
     private val cameraManager: CameraManager,
-    private val encoder: MediaEncoder
+    private val encoder: MediaEncoder,
+    private val locationRepository: LocationRepository
 ) {
     var cameraSession: CameraCaptureSession? = null
     internal lateinit var cameraDevice: CameraDevice
@@ -88,15 +87,18 @@ class CameraRepository(
     private lateinit var captureSurfaceJpeg: Surface
     private lateinit var captureSurfaceRaw: Surface
 
-
-    private val cameraLocationProvider by lazy { CameraLocationProvider(context) }
-
     private var sensorBaseRGain = 2.0f
     private var sensorBaseBGain = 1.8f
     private var lastColorTransform: ColorSpaceTransform? = null
 
     private val _characteristicsFlow = MutableStateFlow<Characteristics?>(null)
     fun subscribeCameraSettings(): StateFlow<Characteristics?> = _characteristicsFlow
+
+    private val _capturedPhotoFlow = MutableSharedFlow<CapturedPhotoData>(
+        extraBufferCapacity = 5,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData> = _capturedPhotoFlow.asSharedFlow()
 
     fun clearCapturedBitmap() {
         val isExternal = appliedCharacteristics?.externalFlash ?: externalFlash
@@ -327,7 +329,7 @@ class CameraRepository(
                 )
             }
         }
-        autoSaveCapturedImage()
+        emitCapturedPhotoData()
         try {
             imageReaderJpeg.setOnImageAvailableListener(listenerJpeg, cameraThreadManager.handler)
         } catch (_: Exception) {}
@@ -487,7 +489,7 @@ class CameraRepository(
             orientationEventListener.disable()
         } catch (_: Exception) {
         }
-        cameraLocationProvider.stopTracking()
+        locationRepository.stopTracking()
         try {
             cameraSession?.close()
         } catch (_: Exception) {
@@ -562,7 +564,7 @@ class CameraRepository(
     }
 
     fun startSession(glSurfaceTexture: SurfaceTexture, characteristics: Characteristics) {
-        cameraLocationProvider.startTracking()
+        locationRepository.startTracking()
         filePath = characteristics.filePath
         val width =
             if (characteristics.resolution.width > 0) characteristics.resolution.width else 1920
@@ -844,7 +846,7 @@ class CameraRepository(
             baseLuma = 0.0
             bufferedPeakBytes = null
             if (characteristics.saveLocation) {
-                val location = cameraLocationProvider.getCurrentLocation()
+                val location = locationRepository.getCurrentLocation()
                 if (location != null) {
                     builder.set(CaptureRequest.JPEG_GPS_LOCATION, location)
                 }
@@ -910,7 +912,7 @@ class CameraRepository(
     ) {
         try {
             if (characteristics.saveLocation) {
-                val location = cameraLocationProvider.getCurrentLocation()
+                val location = locationRepository.getCurrentLocation()
                 if (location != null) {
                     builder.set(CaptureRequest.JPEG_GPS_LOCATION, location)
                 }
@@ -988,108 +990,35 @@ class CameraRepository(
         emit(bitmap)
     }
 
-    private fun autoSaveCapturedImage() {
+    private fun emitCapturedPhotoData() {
         val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return
         if (characteristics.externalFlash && !characteristics.isSubscribed) {
             return
         }
         val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = characteristics.imgFormat
-
-        val capabilities = try {
-            cameraCharacteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-        } catch (_: Exception) { null }
-        val supportsRaw = capabilities?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
-        val needRaw = supportsRaw && (imageFormat == ImgFormat.DNG || imageFormat == ImgFormat.JPEGDNG)
-
-        val jpegBytes = lastJpegBytes
-        val rawWidth = lastRawWidth
-        val rawHeight = lastRawHeight
-        val capResult = lastCaptureResult
         val saveLocation = characteristics.saveLocation
-        val location = if (saveLocation) cameraLocationProvider.getCurrentLocation() else null
+        val location: Location? = null
         val jpegOrientation = computeJpegOrientation()
         val exifOrientation = degreesToExifOrientation(jpegOrientation)
 
-        cameraThreadManager.ioExecutor.execute {
-            try {
-                if (needRaw && lastRawBytes == null) {
-                    var attempts = 0
-                    while (lastRawBytes == null && attempts < 10) {
-                        Thread.sleep(50)
-                        attempts++
-                    }
-                }
-                val rawBytes = lastRawBytes
-                val baseFileName = ImageSaver.generateNextFileName(context, savePath)
-
-                when (imageFormat) {
-                    ImgFormat.JPEG -> {
-                        if (jpegBytes != null) {
-                            ImageSaver.saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
-                        }
-                    }
-
-                    ImgFormat.DNG -> {
-                        if (rawBytes != null && capResult != null) {
-                            ImageSaver.saveDngBytes(
-                                context,
-                                cameraCharacteristics,
-                                capResult,
-                                rawBytes,
-                                rawWidth,
-                                rawHeight,
-                                baseFileName,
-                                savePath,
-                                location,
-                                exifOrientation
-                            )
-                        }
-                    }
-
-                    ImgFormat.JPEGDNG -> {
-                        if (jpegBytes != null) {
-                            ImageSaver.saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
-                        }
-                        if (rawBytes != null && capResult != null) {
-                            ImageSaver.saveDngBytes(
-                                context,
-                                cameraCharacteristics,
-                                capResult,
-                                rawBytes,
-                                rawWidth,
-                                rawHeight,
-                                baseFileName,
-                                savePath,
-                                location,
-                                exifOrientation
-                            )
-                        }
-                    }
-                }
-                Log.d("CameraRepository", "Unconditionally auto-saved captured frame to: $savePath / $baseFileName")
-            } catch (e: Exception) {
-                Log.e("CameraRepository", "Error auto-saving captured frame: ${e.message}", e)
-            }
-        }
-    }
-
-    /**
-     * Отдельная функция сохранения изображений с переданными параметрами:
-     * @param savePath Место сохранения (путь к директории/файлу)
-     * @param imageFormat Формат изображения (JPEG, DNG или JPEGDNG - и то и другое)
-     * @param resolution Разрешение снимка (Dimensions с шириной и высотой)
-     */
-    fun saveCapturedImage(
-        savePath: String,
-        imageFormat: ImgFormat,
-        resolution: Dimensions
-    ) {
-        Log.d(
-            "CameraRepository",
-            "saveCapturedImage -> path: $savePath, format: $imageFormat, resolution: ${resolution.width}x${resolution.height}"
+        val photoData = CapturedPhotoData(
+            jpegBytes = lastJpegBytes,
+            rawBytes = lastRawBytes,
+            rawWidth = lastRawWidth,
+            rawHeight = lastRawHeight,
+            captureResult = lastCaptureResult,
+            cameraCharacteristics = if (::cameraCharacteristics.isInitialized) cameraCharacteristics else null,
+            savePath = savePath,
+            imageFormat = imageFormat,
+            saveLocation = saveLocation,
+            location = location,
+            jpegOrientation = jpegOrientation,
+            exifOrientation = exifOrientation,
+            isExternalFlash = characteristics.externalFlash,
+            isSubscribed = characteristics.isSubscribed
         )
-        autoSaveCapturedImage()
+        _capturedPhotoFlow.tryEmit(photoData)
     }
 
     private data class ExposureResult(val modeChanged: Boolean)
@@ -1485,393 +1414,7 @@ class CameraRepository(
 
 }
 
-object ImageSaver {
-    fun generateNextFileName(context: Context, savePath: String): String {
-        val existingNumbers = mutableSetOf<Int>()
-        val pattern = Regex("^IMG_(\\d+)(?:\\..*)?$", RegexOption.IGNORE_CASE)
 
-        fun parseFileName(name: String?) {
-            if (name != null) {
-                val match = pattern.find(name)
-                if (match != null) {
-                    match.groupValues[1].toIntOrNull()?.let { existingNumbers.add(it) }
-                }
-            }
-        }
-
-        try {
-            if (savePath.startsWith("content://")) {
-                try {
-                    val uri = Uri.parse(savePath)
-                    val docFile = DocumentFile.fromTreeUri(context, uri)
-                    if (docFile != null && docFile.isDirectory) {
-                        for (file in docFile.listFiles()) {
-                            parseFileName(file.name)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("ImageSaver", "Error reading DocumentFile for file naming: ${e.message}")
-                }
-            }
-
-            val relativePath = getRelativePath(savePath)
-            val projection = arrayOf(MediaStore.Images.Media.DISPLAY_NAME)
-
-            val selection = "${MediaStore.Images.Media.RELATIVE_PATH} = ?"
-            val selectionArgs = arrayOf(relativePath)
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                selectionArgs,
-                null
-            )?.use { cursor ->
-                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    if (nameCol != -1) {
-                        parseFileName(cursor.getString(nameCol))
-                    }
-                }
-            }
-
-            val selectionLike = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
-            val selectionArgsLike = arrayOf("%$relativePath%")
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selectionLike,
-                selectionArgsLike,
-                null
-            )?.use { cursor ->
-                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    if (nameCol != -1) {
-                        parseFileName(cursor.getString(nameCol))
-                    }
-                }
-            }
-
-            val targetDir = when {
-                savePath.startsWith("/storage/") || savePath.startsWith("/sdcard/") -> File(savePath)
-                else -> File(Environment.getExternalStorageDirectory(), relativePath)
-            }
-            if (targetDir.exists() && targetDir.isDirectory) {
-                targetDir.listFiles()?.forEach { file ->
-                    parseFileName(file.name)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("ImageSaver", "Error generating next file name: ${e.message}")
-        }
-
-        val maxNum = existingNumbers.maxOrNull() ?: 0
-        val nextNum = maxNum + 1
-        return String.format(Locale.US, "IMG_%04d", nextNum)
-    }
-
-    private fun Image.toNv21(): ByteArray {
-        val y = planes[0].buffer.apply { rewind() }
-        val u = planes[1].buffer.apply { rewind() }
-        val v = planes[2].buffer.apply { rewind() }
-        val out = ByteArray(width * height * 3 / 2); y.get(out, 0, y.capacity())
-        if (planes[2].pixelStride == 2) {
-            v.get(out, y.capacity(), v.capacity()); out[out.size - 1] = u.get(u.capacity() - 1)
-        } else {
-            var offset = out.size - 1; for (i in v.capacity() - 1 downTo 0) {
-                out[offset--] = u[i]; out[offset--] = v[i]
-            }
-        }
-        return out
-    }
-
-    fun saveImage(context: Context, image: Image, name: String) {
-        try {
-            val jpeg = ByteArrayOutputStream().apply {
-                YuvImage(
-                    image.toNv21(),
-                    ImageFormat.NV21,
-                    image.width,
-                    image.height,
-                    null
-                ).compressToJpeg(Rect(0, 0, image.width, image.height), 95, this)
-            }.toByteArray()
-            val values = ContentValues().apply {
-                put(
-                    MediaStore.Images.Media.DISPLAY_NAME,
-                    "$name.jpg"
-                ); put(
-                MediaStore.Images.Media.MIME_TYPE,
-                "image/jpeg"
-            ); put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/FlashCamera")
-            }
-            context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(jpeg) }
-                }
-        } finally {
-            image.close()
-        }
-    }
-
-    fun saveBitmap(
-        context: Context,
-        bitmap: Bitmap,
-        name: String,
-        savePath: String = "DCIM/FlashCamera"
-    ) {
-        try {
-            val bytes = ByteArrayOutputStream().apply {
-                bitmap.compress(
-                    Bitmap.CompressFormat.JPEG,
-                    95,
-                    this
-                )
-            }.toByteArray()
-            if (savePath.startsWith("content://")) {
-                try {
-                    val uri = Uri.parse(savePath)
-                    val docFile =
-                        androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
-                    if (docFile != null && docFile.canWrite()) {
-                        val newFile = docFile.createFile("image/jpeg", "$name.jpg")
-                        if (newFile != null) {
-                            context.contentResolver.openOutputStream(newFile.uri)
-                                ?.use { it.write(bytes) }
-                            return
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("ImageSaver", "TreeUri save bitmap error: ${e.message}")
-                }
-            }
-            val relativePath = getRelativePath(savePath)
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
-            }
-            context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                }
-        } catch (e: Exception) {
-            Log.e("ImageSaver", "Save bitmap error: ${e.message}")
-        }
-    }
-
-    fun saveBytes(
-        context: Context,
-        bytes: ByteArray,
-        name: String,
-        savePath: String = "DCIM/FlashCamera",
-        location: Location? = null,
-        exifOrientation: Int? = null
-    ) {
-        try {
-            var targetUri: Uri? = null
-            if (savePath.startsWith("content://")) {
-                try {
-                    val uri = Uri.parse(savePath)
-                    val docFile = DocumentFile.fromTreeUri(context, uri)
-                    if (docFile != null && docFile.canWrite()) {
-                        val newFile = docFile.createFile("image/jpeg", "$name.jpg")
-                        if (newFile != null) {
-                            targetUri = newFile.uri
-                            context.contentResolver.openOutputStream(newFile.uri)
-                                ?.use { it.write(bytes) }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("ImageSaver", "TreeUri save bytes error: ${e.message}")
-                }
-            }
-            if (targetUri == null) {
-                val relativePath = getRelativePath(savePath)
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
-                }
-                targetUri = context.contentResolver.insert(
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    values
-                )
-                targetUri?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                }
-            }
-
-            if ((location != null || exifOrientation != null) && targetUri != null) {
-                try {
-                    context.contentResolver.openFileDescriptor(targetUri, "rw")?.use { pfd ->
-                        val exif = ExifInterface(pfd.fileDescriptor)
-                        if (location != null) {
-                            exif.setGpsInfo(location)
-                        }
-                        if (exifOrientation != null) {
-                            exif.setAttribute(ExifInterface.TAG_ORIENTATION, exifOrientation.toString())
-                        }
-                        exif.saveAttributes()
-                    }
-                } catch (e: Exception) {
-                    Log.e("ImageSaver", "Failed to write EXIF metadata: ${e.message}")
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("ImageSaver", "Save bytes error: ${e.message}")
-        }
-    }
-
-    fun saveDngBytes(
-        context: Context,
-        cameraCharacteristics: CameraCharacteristics,
-        captureResult: TotalCaptureResult,
-        rawBytes: ByteArray,
-        width: Int,
-        height: Int,
-        name: String,
-        savePath: String = "DCIM/FlashCamera",
-        location: Location? = null,
-        exifOrientation: Int? = null
-    ) {
-        try {
-            val dngCreator = DngCreator(cameraCharacteristics, captureResult)
-            if (location != null) {
-                dngCreator.setLocation(location)
-            }
-            if (exifOrientation != null) {
-                dngCreator.setOrientation(exifOrientation)
-            }
-            val byteBuffer = ByteBuffer.wrap(rawBytes)
-            val size = Size(width, height)
-
-            if (savePath.startsWith("content://")) {
-                try {
-                    val uri = Uri.parse(savePath)
-                    val docFile =
-                        androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
-                    if (docFile != null && docFile.canWrite()) {
-                        val newFile = docFile.createFile("image/x-adobe-dng", "$name.dng")
-                        if (newFile != null) {
-                            context.contentResolver.openOutputStream(newFile.uri)
-                                ?.use { outputStream ->
-                                    dngCreator.writeByteBuffer(outputStream, size, byteBuffer, 0L)
-                                }
-                            return
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("ImageSaver", "TreeUri save DNG bytes error: ${e.message}")
-                }
-            }
-            val relativePath = getRelativePath(savePath)
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "$name.dng")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
-            }
-            context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                        dngCreator.writeByteBuffer(outputStream, size, byteBuffer, 0L)
-                    }
-                }
-        } catch (e: Exception) {
-            Log.e("ImageSaver", "Save DNG bytes error: ${e.message}")
-        }
-    }
-
-    fun saveDngBitmap(
-        context: Context,
-        bitmap: Bitmap,
-        name: String,
-        savePath: String = "DCIM/FlashCamera"
-    ) {
-        try {
-            val bytes = ByteArrayOutputStream().apply {
-                bitmap.compress(
-                    Bitmap.CompressFormat.JPEG,
-                    100,
-                    this
-                )
-            }.toByteArray()
-            if (savePath.startsWith("content://")) {
-                try {
-                    val uri = Uri.parse(savePath)
-                    val docFile = DocumentFile.fromTreeUri(context, uri)
-                    if (docFile != null && docFile.canWrite()) {
-                        val newFile = docFile.createFile("image/x-adobe-dng", "$name.dng")
-                        if (newFile != null) {
-                            context.contentResolver.openOutputStream(newFile.uri)
-                                ?.use { it.write(bytes) }
-                            return
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("ImageSaver", "TreeUri save DNG bitmap error: ${e.message}")
-                }
-            }
-            val relativePath = getRelativePath(savePath)
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "$name.dng")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
-                put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
-            }
-            context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                }
-        } catch (e: Exception) {
-            Log.e("ImageSaver", "Save DNG bitmap error: ${e.message}")
-        }
-    }
-
-    private fun getRelativePath(savePath: String): String {
-        val cleanPath = savePath.trim()
-
-        if (cleanPath.startsWith("content://")) {
-            val decoded = try {
-                Uri.decode(cleanPath)
-            } catch (_: Exception) {
-                cleanPath
-            }
-            if (decoded.contains("tree/")) {
-                val treePart = decoded.substringAfter("tree/")
-                val parts = treePart.split(":")
-                if (parts.size >= 2) {
-                    val pathPart = if (parts.size > 2) {
-                        parts.subList(2, parts.size).joinToString(":")
-                    } else {
-                        parts[1]
-                    }
-                    if (pathPart.isNotEmpty() && !pathPart.startsWith("content")) {
-                        return pathPart.trim('/')
-                    }
-                }
-            }
-            val primaryIdx = decoded.indexOf("primary:")
-            if (primaryIdx != -1) {
-                return decoded.substring(primaryIdx + 8).trim('/')
-            }
-        }
-
-        val externalStoragePath = Environment.getExternalStorageDirectory().absolutePath
-        if (cleanPath.startsWith(externalStoragePath)) {
-            val relative = cleanPath.removePrefix(externalStoragePath).removePrefix("/")
-            if (relative.isNotEmpty()) return relative
-        }
-        if (cleanPath.startsWith("/storage/") || cleanPath.startsWith("/sdcard/")) {
-            val dcimIndex = cleanPath.indexOf("DCIM/")
-            val picturesIndex = cleanPath.indexOf("Pictures/")
-            val index =
-                if (dcimIndex != -1) dcimIndex else if (picturesIndex != -1) picturesIndex else -1
-            if (index != -1) {
-                return cleanPath.substring(index)
-            }
-        }
-        return cleanPath.removePrefix("/").ifEmpty { "DCIM/FlashCamera" }
-    }
-}
 
 object AutoExposure {
     private val SHUTTERS = listOf(

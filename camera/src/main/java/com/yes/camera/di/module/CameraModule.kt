@@ -6,6 +6,10 @@ import android.hardware.camera2.CameraManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.data.repository.ImageStorageRepository
+import com.yes.camera.data.repository.ImageStorageRepositoryImpl
+import com.yes.camera.data.repository.LocationRepository
+import com.yes.camera.data.repository.LocationRepositoryImpl
 import com.yes.camera.data.repository.MediaEncoder
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.di.CameraScope
@@ -15,9 +19,11 @@ import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
 import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
 import com.yes.camera.domain.usecase.SubscribeCameraSettingsUseCase
+import com.yes.camera.domain.usecase.SubscribeCapturedPhotoUseCase
 import com.yes.camera.presentation.mapper.MapperUI
 import com.yes.camera.presentation.vm.CameraViewModel
 import com.yes.camera.utils.AndroidResourceProvider
+import com.yes.camera.utils.CameraLocationProvider
 import com.yes.camera.utils.ResourceProvider
 import com.yes.shared.data.dataSource.SettingsDataSource
 import com.yes.shared.di.module.CameraDispatcher
@@ -52,6 +58,22 @@ class CameraModule {
         return MediaEncoder()
     }
 
+    @CameraScope
+    @Provides
+    fun providesCameraLocationProvider(
+        context: Context
+    ): CameraLocationProvider {
+        return CameraLocationProvider(context)
+    }
+
+    @CameraScope
+    @Provides
+    fun providesLocationRepository(
+        cameraLocationProvider: CameraLocationProvider
+    ): LocationRepository {
+        return LocationRepositoryImpl(cameraLocationProvider)
+    }
+
     @Provides
     fun providesSubscribeHistogramUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
@@ -64,19 +86,47 @@ class CameraModule {
             settingsRepository
         )
     }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    @Provides
+    fun providesSubscribeCapturedPhotoUseCase(
+        @CameraDispatcher dispatcher: CoroutineDispatcher,
+        cameraRepository: CameraRepository
+    ): SubscribeCapturedPhotoUseCase {
+        return SubscribeCapturedPhotoUseCase(
+            dispatcher,
+            cameraRepository
+        )
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @CameraScope
     @Provides
     fun providesCameraRepository(
-        cameraThreadManager:CameraThreadManager,
+        cameraThreadManager: CameraThreadManager,
         context: Context,
-        encoder: MediaEncoder
+        encoder: MediaEncoder,
+        locationRepository: LocationRepository
     ): CameraRepository {
         return CameraRepository(
             cameraThreadManager,
             context,
             context.getSystemService(CAMERA_SERVICE) as CameraManager,
-            encoder
+            encoder,
+            locationRepository
+        )
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    @CameraScope
+    @Provides
+    fun providesImageStorageRepository(
+        context: Context,
+        cameraThreadManager: CameraThreadManager
+    ): ImageStorageRepository {
+        return ImageStorageRepositoryImpl(
+            context,
+            cameraThreadManager
         )
     }
 
@@ -127,16 +177,17 @@ class CameraModule {
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @Provides
     fun providesSaveCapturedImageUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
-        cameraRepository: CameraRepository,
-        settingsRepository: SettingsRepository
+        imageStorageRepository: ImageStorageRepository,
+        locationRepository: LocationRepository
     ): SaveCapturedImageUseCase {
         return SaveCapturedImageUseCase(
             dispatcher,
-            cameraRepository,
-            settingsRepository
+            imageStorageRepository,
+            locationRepository
         )
     }
 
@@ -159,7 +210,8 @@ class CameraModule {
         setInputCharacteristicsUseCase: SetInputCharacteristicsUseCase,
         saveCapturedImageUseCase: SaveCapturedImageUseCase,
         subscribeCameraSettingsUseCase: SubscribeCameraSettingsUseCase,
-        clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase
+        clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase,
+        subscribeCapturedPhotoUseCase: SubscribeCapturedPhotoUseCase
     ): CameraViewModel.Factory {
         return CameraViewModel.Factory(
             mapper,
@@ -168,7 +220,8 @@ class CameraModule {
             setInputCharacteristicsUseCase,
             saveCapturedImageUseCase,
             subscribeCameraSettingsUseCase,
-            clearCapturedBitmapUseCase
+            clearCapturedBitmapUseCase,
+            subscribeCapturedPhotoUseCase
         )
     }
 

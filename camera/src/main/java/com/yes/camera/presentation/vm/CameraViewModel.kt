@@ -15,6 +15,7 @@ import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
 import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
 import com.yes.camera.domain.usecase.SubscribeCameraSettingsUseCase
+import com.yes.camera.domain.usecase.SubscribeCapturedPhotoUseCase
 import com.yes.camera.presentation.contract.CameraContract.*
 import com.yes.camera.presentation.mapper.MapperUI
 import com.yes.camera.presentation.model.CharacteristicsUI
@@ -28,7 +29,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.CancellationException
 
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Stable
 class CameraViewModel(
     private val mapper: MapperUI,
@@ -38,6 +41,7 @@ class CameraViewModel(
     private val saveCapturedImageUseCase: SaveCapturedImageUseCase,
     private val subscribeCameraSettingsUseCase: SubscribeCameraSettingsUseCase,
     private val clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase,
+    private val subscribeCapturedPhotoUseCase: SubscribeCapturedPhotoUseCase,
 ) : BaseViewModel<Event, State, Effect>() {
     private val TAG = "CameraViewModel"
 
@@ -109,9 +113,11 @@ class CameraViewModel(
         )
         _characteristicsInternal.update { it.copy(isCaptureRequested = enabled, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
-        useCaseCoroutineScope.launch {
-            setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
-        }
+        launchHybridUseCase(
+            onError = { Log.e(TAG, "Video record start error: ${it.message}") },
+            onComplete = { Log.d(TAG, "Video record start sequence completed") },
+            block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+        )
     }
 
     private fun performSingleCapture(isSubscribed: Boolean) {
@@ -121,9 +127,11 @@ class CameraViewModel(
         )
         _characteristicsInternal.update { it.copy(isCaptureRequested = false, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
-        useCaseCoroutineScope.launch {
-            setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
-        }
+        launchHybridUseCase(
+            onError = { Log.e(TAG, "Single capture error: ${it.message}") },
+            onComplete = { Log.d(TAG, "Single capture sequence completed") },
+            block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+        )
     }
 
     private fun saveCapturedImage() {
@@ -133,6 +141,7 @@ class CameraViewModel(
     private fun clearCapturedBitmap() {
         withUseCaseScope(
             onError = { Log.e(TAG, "Clear captured bitmap error: ${it.message}") },
+            onComplete = { Log.d(TAG, "Clear captured bitmap completed") },
             block = {
                 clearCapturedBitmapUseCase()
                 _characteristicsInternal.update { it.copy(capturedBitmap = null) }
@@ -142,7 +151,8 @@ class CameraViewModel(
 
     private fun returnToSuccessState() {
         withUseCaseScope(
-            onError = { Log.e(TAG, "Clear captured bitmap error: ${it.message}") },
+            onError = { Log.e(TAG, "Return to success state error: ${it.message}") },
+            onComplete = { Log.d(TAG, "Return to success state completed") },
             block = {
                 clearCapturedBitmapUseCase()
                 val isExternal = _characteristicsInternal.value.externalFlash
@@ -182,36 +192,59 @@ class CameraViewModel(
     private var previewJob: Job? = null
     private var persistenceJob: Job? = null
     private var subscriptionJob: Job? = null
+    private var photoObservationJob: Job? = null
     private var lastHandledBitmap: Bitmap? = null
 
     private fun setCharacteristics(characteristics: CharacteristicsUI) {
         _characteristicsInternal.value = characteristics
         val domainModel = mapper.map(characteristics)
 
-        // 1. Immediate hardware preview request
         previewJob?.cancel()
-        previewJob = useCaseCoroutineScope.launch {
-            setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
-        }
-
-        // 2. Immediate background disk persistence
         persistenceJob?.cancel()
-        persistenceJob = useCaseCoroutineScope.launch {
-            try {
-                setInputCharacteristicsUseCase.run(SetInputCharacteristicsUseCase.Params(domainModel))
-            } catch (e: Exception) {
-                Log.e(TAG, "Persistence error: ${e.message}")
-            }
-        }
+        launchHybridUseCase(
+            onError = { Log.e(TAG, "Characteristics update error: ${it.message}") },
+            onComplete = { Log.d(TAG, "Characteristics update sequence completed") },
+            block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+        )
     }
 
     private fun openCamera(backCamera: Boolean?, surfaceTexture: SurfaceTexture) {
         subscriptionJob?.cancel()
+        photoObservationJob?.cancel()
         lastHandledBitmap = null
+
+        // Observe captured photos via SubscribeCapturedPhotoUseCase and invoke SaveCapturedImageUseCase using withUseCaseScope
+        photoObservationJob = useCaseCoroutineScope.launch {
+            try {
+                subscribeCapturedPhotoUseCase().collect { photoData ->
+                    withUseCaseScope(
+                        onError = { Log.e(TAG, "Error saving captured photo: ${it.message}") },
+                        onComplete = { Log.d(TAG, "Captured photo saved successfully") },
+                        block = {
+                            saveCapturedImageUseCase(photoData)
+                        }
+                    )
+                }
+            } catch (_: CancellationException) {
+                // Normal cancellation
+            } catch (e: Exception) {
+                Log.e(TAG, "Error observing captured photo: ${e.message}")
+            }
+        }
+
         subscriptionJob = useCaseCoroutineScope.launch {
             try {
-                openCameraUseCase(
-                    OpenCameraUseCase.Params(backCamera, surfaceTexture)
+                withUseCaseScope(
+                    onError = {
+                        Log.e(TAG, "Open camera error: ${it.message}", it)
+                        setState { copy(state = CameraState.Error(it)) }
+                    },
+                    onComplete = {
+                        Log.d(TAG, "Open camera sequence completed")
+                    },
+                    block = {
+                        openCameraUseCase(OpenCameraUseCase.Params(backCamera, surfaceTexture))
+                    }
                 )
 
                 val firstData = subscribeCameraSettingsUseCase().first()
@@ -232,14 +265,11 @@ class CameraViewModel(
                             lastHandledBitmap = null
                         }
                     }
+            } catch (_: CancellationException) {
+                Log.e(TAG, "Error: CancellationException")
             } catch (e: Exception) {
-                if (e is java.util.concurrent.CancellationException) {
-                    Log.e(TAG, "Error: ${e.message}")
-                }else{
-                    Log.e(TAG, "Open camera error: ${e.message}", e)
-                    setState { copy(state = CameraState.Error(e)) }
-                }
-
+                Log.e(TAG, "Open camera error: ${e.message}", e)
+                setState { copy(state = CameraState.Error(e)) }
             }
         }
 
@@ -270,6 +300,7 @@ class CameraViewModel(
         private val saveCapturedImageUseCase: SaveCapturedImageUseCase,
         private val subscribeCameraSettingsUseCase: SubscribeCameraSettingsUseCase,
         private val clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase,
+        private val subscribeCapturedPhotoUseCase: SubscribeCapturedPhotoUseCase,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
@@ -281,6 +312,7 @@ class CameraViewModel(
                 saveCapturedImageUseCase,
                 subscribeCameraSettingsUseCase,
                 clearCapturedBitmapUseCase,
+                subscribeCapturedPhotoUseCase,
             ) as T
         }
     }
