@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.data.repository.CameraRepositoryImpl
 import com.yes.camera.data.repository.ImageStorageRepository
 import com.yes.camera.data.repository.ImageStorageRepositoryImpl
 import com.yes.camera.data.repository.LocationRepository
@@ -108,7 +109,7 @@ class CameraModule {
         encoder: MediaEncoder,
         locationRepository: LocationRepository
     ): CameraRepository {
-        return CameraRepository(
+        return CameraRepositoryImpl(
             cameraThreadManager,
             context,
             context.getSystemService(CAMERA_SERVICE) as CameraManager,
