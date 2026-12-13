@@ -36,7 +36,7 @@ class CameraRepositoryTest {
     @MockK
     lateinit var characteristics: CameraCharacteristics
 
-    private lateinit var repository: CameraRepository
+    private lateinit var repository: CameraRepositoryImpl
     private val testDispatcher = StandardTestDispatcher()
 
     @Before
@@ -69,7 +69,7 @@ class CameraRepositoryTest {
         builder = mockk<CaptureRequest.Builder>(relaxed = true)
         every { builder.build() } returns mockk()
 
-        repository = CameraRepository(cameraThreadManager, context, cameraManager, encoder)
+        repository = CameraRepositoryImpl(cameraThreadManager, context, cameraManager, encoder)
         repository.cameraSession = cameraSession
         repository.persistentBuilder = builder
         repository.cameraDevice = cameraDevice

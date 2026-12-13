@@ -2,6 +2,7 @@ package com.yes.camera.data.repository
 
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import com.yes.camera.domain.model.CaptureEvent
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
 import kotlinx.coroutines.flow.Flow
@@ -19,5 +20,8 @@ interface CameraRepository {
     fun closeCamera()
     fun startSession(glSurfaceTexture: SurfaceTexture, characteristics: Characteristics)
     fun startPreviewCaptureRequest(characteristics: Characteristics)
-    fun singleCapture(): Flow<Bitmap?>
+   // fun singleCapture(): Flow<Bitmap?>
+ //   fun emitCapturedPhoto(jpegBytes: ByteArray)
+   // fun executeStillCapture(characteristics: Characteristics): Flow<CaptureEvent>
+    fun removeRenderTargets()
 }

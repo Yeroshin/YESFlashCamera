@@ -16,6 +16,7 @@ import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.di.CameraScope
 import com.yes.camera.domain.usecase.ClearCapturedBitmapUseCase
 import com.yes.camera.domain.usecase.CloseCameraUseCase
+import com.yes.camera.domain.usecase.ExternalFlashCaptureUseCase
 import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
 import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
@@ -106,15 +107,13 @@ class CameraModule {
     fun providesCameraRepository(
         cameraThreadManager: CameraThreadManager,
         context: Context,
-        encoder: MediaEncoder,
-        locationRepository: LocationRepository
+        encoder: MediaEncoder
     ): CameraRepository {
         return CameraRepositoryImpl(
             cameraThreadManager,
             context,
             context.getSystemService(CAMERA_SERVICE) as CameraManager,
-            encoder,
-            locationRepository
+            encoder
         )
     }
 
@@ -166,15 +165,28 @@ class CameraModule {
     }
 
     @Provides
+    fun providesExternalFlashCaptureUseCase(
+        @CameraDispatcher dispatcher: CoroutineDispatcher,
+        cameraRepository: CameraRepository
+    ): ExternalFlashCaptureUseCase {
+        return ExternalFlashCaptureUseCase(
+            dispatcher,
+            cameraRepository
+        )
+    }
+
+    @Provides
     fun providesSetCharacteristicsUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
         cameraRepository: CameraRepository,
-        settingsRepository: SettingsRepository
+        settingsRepository: SettingsRepository,
+        externalFlashCaptureUseCase: ExternalFlashCaptureUseCase
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
             cameraRepository,
-            settingsRepository
+            settingsRepository,
+            externalFlashCaptureUseCase
         )
     }
 
