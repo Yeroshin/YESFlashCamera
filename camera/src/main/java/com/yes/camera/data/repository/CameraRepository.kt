@@ -5,11 +5,13 @@ import android.graphics.SurfaceTexture
 import com.yes.camera.domain.model.CaptureEvent
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface CameraRepository {
+    fun setFrameProcessor(enabled: Boolean)
     fun subscribeCameraSettings(): StateFlow<Characteristics?>
     fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData>
     fun clearCapturedBitmap()

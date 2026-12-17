@@ -46,8 +46,11 @@ import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -55,6 +58,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
@@ -270,7 +274,65 @@ class CameraRepositoryImpl(
             0f
         }
     }
-    private val flashPeakBuffer = FlashPeakBuffer<Unit>()
+
+    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var flashProcessor: ExternalFlashFrameProcessor<CapturedPhotoData?>? = null
+    private var flashCollectorJob: Job? = null
+   override fun setFrameProcessor(enabled: Boolean){
+
+        flashCollectorJob?.cancel()
+        flashProcessor?.reset()
+
+        if (!enabled) {
+            flashProcessor = null
+            return
+        }
+
+        val processor = ExternalFlashFrameProcessor(repositoryScope) { rawFrame ->
+            // Тяжелый маппинг выполняется в Dispatchers.Default, когда image уже закрыт!
+            lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
+            lastJpegBytes = cameraMapper.rawFrameToJpegBytes(rawFrame)
+
+            val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?:  return@ExternalFlashFrameProcessor null
+            val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
+            val imageFormat = characteristics.imgFormat
+            val saveLocation = characteristics.saveLocation
+            val location: Location? = null
+            val jpegOrientation = computeJpegOrientation()
+            val exifOrientation = degreesToExifOrientation(jpegOrientation)
+
+            val width = if (lastRawWidth > 0) lastRawWidth else lastYuvWidth
+            val height = if (lastRawHeight > 0) lastRawHeight else lastYuvHeight
+
+             CapturedPhotoData(
+                jpegBytes = lastJpegBytes,
+                yuvBytes = lastYuvBytes,
+                rawBytes = lastRawBytes,
+                rawWidth = width,
+                rawHeight = height,
+                captureResult = lastCaptureResult,
+                cameraCharacteristics = if (::cameraCharacteristics.isInitialized) cameraCharacteristics else null,
+                savePath = savePath,
+                imageFormat = imageFormat,
+                saveLocation = saveLocation,
+                location = location,
+                jpegOrientation = jpegOrientation,
+                exifOrientation = exifOrientation,
+                isSubscribed = characteristics.isSubscribed
+            )
+        }
+
+        flashProcessor = processor
+
+        // Перенаправляем пойманные пиковые кадры в основной поток репозитория
+       flashCollectorJob = repositoryScope.launch {
+           processor.detectedFrames
+               .filterNotNull()
+               .collect { peakPhotoData ->
+                   _capturedPhotoFlow.emit(peakPhotoData)
+               }
+       }
+    }
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         reader.acquireLatestImage()?.use { image ->
             try {
@@ -278,20 +340,17 @@ class CameraRepositoryImpl(
                 lastYuvWidth = image.width
                 lastYuvHeight = image.height
                 emitCapturedPhotoData()*/
-                val detectedPeakPhoto = flashPeakBuffer.onFrame(
-                    image = image,
-                    threshold = 24F,
-                    onExtractHeavyData = { peakImage ->
-                        // Этот блок выполнится ТОЛЬКО в момент пика вспышки!
-                        lastYuvBytes = cameraMapper.extractYuvBytes(peakImage)
-
+                appliedCharacteristics?.let {
+                    flashProcessor?.process(image, it.externalFlashPower.toFloat())?:run {
+                        lastYuvBytes = cameraMapper.extractYuvBytes(image)
+                        lastYuvWidth = image.width
+                        lastYuvHeight = image.height
+                        emitCapturedPhotoData()
                     }
-                )
+                }
 
                 // Эмитим в UseCase только когда яркость упала обратно и пик подтвержден
-                if (detectedPeakPhoto != null) {
-                    emitCapturedPhotoData()
-                }
+
 
             } catch (e: Exception) {
                 Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
@@ -299,7 +358,9 @@ class CameraRepositoryImpl(
         }
     }
 
-    private fun emitCapturedPhotoData() {
+    private fun emitCapturedPhotoData(
+
+    ) {
         val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return
         val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = characteristics.imgFormat
@@ -729,21 +790,6 @@ class CameraRepositoryImpl(
        // restorePreviewRepeatingRequest()
     }
 
-   /* override fun singleCapture(): Flow<Bitmap?> = flow {
-        val deferred = CompletableDeferred<Bitmap?>()
-        captureDeferred = deferred
-        lastRawBytes = null
-        lastCaptureResult = null
-
-        val current =
-            if (::lastCharacteristics.isInitialized) lastCharacteristics else (_characteristicsFlow.value
-                ?: Characteristics())
-        startPreviewCaptureRequest(current.copy(isCaptureRequested = true))
-
-        val bitmap = deferred.await()
-        lastCapturedBitmap = bitmap
-        emit(bitmap)
-    }*/
 
 
 
@@ -1131,82 +1177,122 @@ class CameraRepositoryImpl(
     }
 
     private var lastCapturedBitmap: Bitmap? = null
-    private var captureDeferred: CompletableDeferred<Bitmap?>? = null
+
 }
 
 
-class FlashPeakBuffer<T>(
-    private val tag: String = "FlashPeakBuffer"
+
+/**
+ * Самодостаточный обработчик кадров для детекции внешней вспышки.
+ * - Не тормозит поток камеры (мгновенно отпускает Image).
+ * - Выполняет тяжелый маппинг асинхронно только для пиковых кадров.
+ * - Эмитит готовый результат T в [detectedFrames] после завершения импульса вспышки.
+ */
+class ExternalFlashFrameProcessor<T>(
+    private val scope: CoroutineScope,
+    private val mapAsync: suspend (RawFrame) -> T
 ) {
+    /**
+     * Безопасный слепок сырых плоскостей кадра, не зависящий от жизненного цикла android.media.Image.
+     */
+    class RawFrame(
+        val width: Int,
+        val height: Int,
+        val planes: List<Plane>
+    ) {
+        class Plane(
+            val bytes: ByteArray,
+            val rowStride: Int,
+            val pixelStride: Int
+        )
+    }
+
+    private val _detectedFrames = MutableSharedFlow<T>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val detectedFrames: Flow<T> = _detectedFrames.asSharedFlow()
+
     private var baseLuma: Float = 0f
     private var peakLuma: Float = 0f
-    private var bufferedFrame: T? = null
+    private var pendingPeakJob: Deferred<T>? = null
 
     /**
-     * Вызывается на каждый кадр внутри .use { image -> ... }
-     *
-     * @param image открытый кадр из ImageReader
-     * @param threshold порог externalFlashPower (если <= 0, режим отключен)
-     * @param onExtractHeavyData лямбда, которая сработает ТОЛЬКО при скачке яркости
-     * @return готовый пиковый кадр T в момент спада вспышки, иначе null
+     * Подставляется внутрь ImageReader.OnImageAvailableListener внутри блока .use { image -> ... }.
      */
-    fun onFrame(
-        image: Image,
-        threshold: Float,
-        onExtractHeavyData: (Image) -> T
-    ): T? {
+    fun process(image: Image, threshold: Float) {
         val currentLuma = calculateFastLuma(image)
 
-        // Первый кадр — запоминаем базовую освещенность
         if (baseLuma == 0f) {
             baseLuma = currentLuma
-            return null
+            return
         }
 
-        val currentBuffered = bufferedFrame
+        val currentJob = pendingPeakJob
 
-        // 1. Вспышки еще не было: ждем превышения порога
-        if (currentBuffered == null) {
+        if (currentJob == null) {
+            // Ожидаем вспышку
             if (currentLuma > baseLuma + threshold) {
-                // Скачок яркости! Только СЕЙЧАС делаем тяжелое копирование кадра
-                bufferedFrame = onExtractHeavyData(image)
-                peakLuma = currentLuma
+                capturePeakAsync(image, currentLuma)
             } else {
-                // Обычный кадр: ничего не копируем, просто обновляем фон
                 baseLuma = currentLuma
             }
-            return null
-        }
+        } else {
+            // Вспышка уже поймана: ищем абсолютный пик или ждем спада
+            when {
+                currentLuma >= peakLuma -> {
+                    currentJob.cancel()
+                    capturePeakAsync(image, currentLuma)
+                }
+                currentLuma < baseLuma + threshold -> {
+                    // Импульс завершен — сбрасываем состояние и эмитим готовый кадр
+                    pendingPeakJob = null
+                    peakLuma = 0f
+                    baseLuma = currentLuma
 
-        // 2. Вспышка уже в буфере: проверяем, растет ли пик дальше или уже упал
-        return when {
-            currentLuma >= peakLuma -> {
-                // Яркость стала еще выше — перезаписываем буфер более ярким кадром
-                bufferedFrame = onExtractHeavyData(image)
-                peakLuma = currentLuma
-                null
-            }
-
-            currentLuma < baseLuma + threshold -> {
-                // Яркость вернулась к норме — импульс завершен, отдаем кадр наружу!
-                reset(newBaseLuma = currentLuma)
-                currentBuffered
-            }
-
-            else -> {
-                // Вспышка затухает, но еще выше порога — ждем полного спада
-                null
+                    scope.launch {
+                        runCatching { currentJob.await() }
+                            .onSuccess { result -> _detectedFrames.emit(result) }
+                    }
+                }
             }
         }
     }
 
-    fun reset(newBaseLuma: Float = 0f) {
-        bufferedFrame = null
+    fun reset() {
+        pendingPeakJob?.cancel()
+        pendingPeakJob = null
+        baseLuma = 0f
         peakLuma = 0f
-        baseLuma = newBaseLuma
     }
 
-    // Быстрый расчет средней яркости только по Y-каналу (без аллокаций памяти)
+    private fun capturePeakAsync(image: Image, luma: Float) {
+        val snapshot = createSnapshot(image)
+        peakLuma = luma
+        pendingPeakJob = scope.async(Dispatchers.Default) {
+            mapAsync(snapshot)
+        }
+    }
+
+    private fun createSnapshot(image: Image): RawFrame {
+        val planes = image.planes.map { plane ->
+            val buffer = plane.buffer.duplicate().apply { rewind() }
+            val bytes = ByteArray(buffer.remaining())
+            buffer.get(bytes)
+            RawFrame.Plane(
+                bytes = bytes,
+                rowStride = plane.rowStride,
+                pixelStride = plane.pixelStride
+            )
+        }
+        return RawFrame(
+            width = image.width,
+            height = image.height,
+            planes = planes
+        )
+    }
+
     private fun calculateFastLuma(image: Image, step: Int = 8): Float {
         val yPlane = image.planes[0]
         val buffer = yPlane.buffer
@@ -1232,6 +1318,7 @@ class FlashPeakBuffer<T>(
         return if (count > 0) sum.toFloat() / count else 0f
     }
 }
+
 object AutoExposure {
     private val SHUTTERS = listOf(
         125_000L,

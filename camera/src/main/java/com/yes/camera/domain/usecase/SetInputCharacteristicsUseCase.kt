@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.data.repository.ExternalFlashFrameProcessor
 import com.yes.camera.data.repository.ImageStorageRepository
 import com.yes.camera.data.repository.LocationRepository
 import com.yes.camera.data.repository.SettingsRepository
@@ -11,6 +12,9 @@ import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 
 @SuppressLint("NewApi")
@@ -39,10 +43,9 @@ class SetInputCharacteristicsUseCase(
                 if (params.characteristics.externalFlash /*&& params.characteristics.isSubscribed*/) {
                     // Режим внешней вспышки: непрерывный анализ поступающих кадров YUV на предмет пика вспышки
                     Log.d(TAG, "External Flash: Starting frame subscription for flash detection...")
-                    var baseLuma = 0.0
-                    var bufferedPeakPhotoData: CapturedPhotoData? = null
-                    var peakLuma = 0.0
-
+                   cameraRepository.setFrameProcessor(
+                        true
+                    )
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
                        /* val luma = calculateLuma(photoData)
                         val threshold = params.characteristics.externalFlashPower.toDouble()
@@ -97,14 +100,18 @@ class SetInputCharacteristicsUseCase(
                         val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
                         val processedPhoto = processPhotoData(photoData)
                         emitPreviewBitmap(processedPhoto)
-                        saveCapturedPhotoDirectly(
-                            photoData = processedPhoto,
-                            externalFlash = false,
-                            isSubscribed = params.characteristics.isSubscribed
-                        )
+                        if (params.characteristics.isSubscribed){
+                            saveCapturedPhotoDirectly(
+                                photoData = processedPhoto,
+                                externalFlash = false,
+                                isSubscribed = params.characteristics.isSubscribed
+                            )
+                        }
+
                     }
                 } else {
                     // Single capture mode: capture one frame, then remove render targets
+                    cameraRepository.setFrameProcessor(false)
                     val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
                     val processedPhoto = processPhotoData(photoData)
                     emitPreviewBitmap(processedPhoto)

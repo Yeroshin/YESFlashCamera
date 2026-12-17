@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.YuvImage
 import android.media.Image
 import android.util.Log
+import com.yes.camera.data.repository.ExternalFlashFrameProcessor
 import java.io.ByteArrayOutputStream
 
 class CameraMapper {
@@ -35,13 +36,106 @@ class CameraMapper {
         return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
     }
 
+
+    fun rawFrameToJpegBytes(
+        rawFrame: ExternalFlashFrameProcessor.RawFrame,
+        quality: Int = 95
+    ): ByteArray {
+        val width = rawFrame.width
+        val height = rawFrame.height
+        val ySize = width * height
+        val uvSize = width * height / 2
+        val nv21 = ByteArray(ySize + uvSize)
+
+        val yPlane = rawFrame.planes[0]
+        val uPlane = rawFrame.planes[1]
+        val vPlane = rawFrame.planes[2]
+
+        // 1. Копируем Y-плоскость (яркость)
+        var pos = 0
+        if (yPlane.rowStride == width) {
+            System.arraycopy(yPlane.bytes, 0, nv21, 0, ySize)
+            pos = ySize
+        } else {
+            for (row in 0 until height) {
+                System.arraycopy(yPlane.bytes, row * yPlane.rowStride, nv21, pos, width)
+                pos += width
+            }
+        }
+
+        // 2. Собираем U и V плоскости в формат NV21 (чередование V и U, нужное для YuvImage)
+        val chromaHeight = height / 2
+        val chromaWidth = width / 2
+        val vRowStride = vPlane.rowStride
+        val uRowStride = uPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+        val uPixelStride = uPlane.pixelStride
+
+        for (row in 0 until chromaHeight) {
+            val vRowStart = row * vRowStride
+            val uRowStart = row * uRowStride
+            for (col in 0 until chromaWidth) {
+                nv21[pos++] = vPlane.bytes[vRowStart + col * vPixelStride]
+                nv21[pos++] = uPlane.bytes[uRowStart + col * uPixelStride]
+            }
+        }
+
+        // 3. Сжимаем NV21 в JPEG
+        val yuvImage = YuvImage(nv21, ImageFormat.NV21, width, height, null)
+        return ByteArrayOutputStream().use { out ->
+            yuvImage.compressToJpeg(Rect(0, 0, width, height), quality, out)
+            out.toByteArray()
+        }
+    }
+
     private fun nv21ToJpegBytes(nv21: ByteArray, width: Int, height: Int): ByteArray {
         val out = ByteArrayOutputStream()
         val yuvImage = YuvImage(nv21, ImageFormat.NV21, width, height, null)
         yuvImage.compressToJpeg(Rect(0, 0, width, height), 100, out)
         return out.toByteArray()
     }
+    fun extractYuvBytes(rawFrame: ExternalFlashFrameProcessor.RawFrame): ByteArray {
+        val width = rawFrame.width
+        val height = rawFrame.height
+        val ySize = width * height
+        val uvSize = width * height / 2
+        val nv21 = ByteArray(ySize + uvSize)
 
+        val yPlane = rawFrame.planes[0]
+        val uPlane = rawFrame.planes[1]
+        val vPlane = rawFrame.planes[2]
+
+        // 1. Копируем Y-плоскость
+        var pos = 0
+        if (yPlane.rowStride == width) {
+            System.arraycopy(yPlane.bytes, 0, nv21, 0, ySize)
+            pos = ySize
+        } else {
+            for (row in 0 until height) {
+                System.arraycopy(yPlane.bytes, row * yPlane.rowStride, nv21, pos, width)
+                pos += width
+            }
+        }
+
+        // 2. Копируем U и V плоскости (в формате NV21: чередование V и U)
+        val chromaHeight = height / 2
+        val chromaWidth = width / 2
+        val vRowStride = vPlane.rowStride
+        val uRowStride = uPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+        val uPixelStride = uPlane.pixelStride
+
+        for (row in 0 until chromaHeight) {
+            val vRowStart = row * vRowStride
+            val uRowStart = row * uRowStride
+            for (col in 0 until chromaWidth) {
+                nv21[pos++] = vPlane.bytes[vRowStart + col * vPixelStride]
+                nv21[pos++] = uPlane.bytes[uRowStart + col * uPixelStride]
+            }
+        }
+
+        return nv21
+    }
     fun extractYuvBytes(image: Image): ByteArray {
         val width = image.width
         val height = image.height
