@@ -214,7 +214,7 @@ class CameraViewModel(
         lastHandledBitmap = null
 
         // Observe captured photos via SubscribeCapturedPhotoUseCase and invoke SaveCapturedImageUseCase using withUseCaseScope
-        photoObservationJob = useCaseCoroutineScope.launch {
+       /* photoObservationJob = useCaseCoroutineScope.launch {
             try {
                 subscribeCapturedPhotoUseCase().collect { photoData ->
                     withUseCaseScope(
@@ -230,7 +230,7 @@ class CameraViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Error observing captured photo: ${e.message}")
             }
-        }
+        }*/
 
         subscriptionJob = useCaseCoroutineScope.launch {
             try {

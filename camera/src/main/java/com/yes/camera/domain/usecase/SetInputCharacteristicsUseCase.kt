@@ -35,18 +35,27 @@ class SetInputCharacteristicsUseCase(
         if (params.characteristics.isCaptureRequested) {
             try {
                 if (params.characteristics.externalFlash && params.characteristics.isSubscribed) {
-                    // External flash mode: subscription continues
+                    // External flash mode: subscription continues for raw YUV analysis
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
-                        val yuvBytes = photoData.yuvBytes // ImageFormat.YUV_420_888 bytes
-                        // TODO: Implement flash detection analysis on YUV bytes later
-                        saveCapturedPhotoDirectly(photoData)
+                        // Raw YUV bytes (photoData.yuvBytes) will be analyzed here for flash peak detection
+                        val processedPhoto = processPhotoData(photoData)
+                        emitPreviewBitmap(processedPhoto)
+                        saveCapturedPhotoDirectly(
+                            photoData = processedPhoto,
+                            externalFlash = true,
+                            isSubscribed = params.characteristics.isSubscribed
+                        )
                     }
                 } else {
                     // Single capture mode: capture one frame, then remove render targets
                     val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
-                    val yuvBytes = photoData.yuvBytes // ImageFormat.YUV_420_888 bytes
-                    // TODO: Implement flash detection analysis on YUV bytes later
-                    saveCapturedPhotoDirectly(photoData)
+                    val processedPhoto = processPhotoData(photoData)
+                    emitPreviewBitmap(processedPhoto)
+                    saveCapturedPhotoDirectly(
+                        photoData = processedPhoto,
+                        externalFlash = false,
+                        isSubscribed = params.characteristics.isSubscribed
+                    )
                     cameraRepository.removeRenderTargets()
                 }
             } catch (e: Exception) {
@@ -57,15 +66,30 @@ class SetInputCharacteristicsUseCase(
         }
     }
 
-    private suspend fun saveCapturedPhotoDirectly(photoData: CapturedPhotoData) {
+    private fun emitPreviewBitmap(photoData: CapturedPhotoData) {
+        val bytes = photoData.jpegBytes ?: return
+        val bitmap = cameraRepository.processCapturedBitmap(bytes)
+        if (bitmap != null) {
+            cameraRepository.setCapturedBitmap(bitmap)
+        }
+    }
+
+    private fun processPhotoData(photoData: CapturedPhotoData): CapturedPhotoData {
+        val location = if (photoData.saveLocation) locationRepository.getCurrentLocation() else null
+        return photoData.copy(location = location)
+    }
+
+    private suspend fun saveCapturedPhotoDirectly(
+        photoData: CapturedPhotoData,
+        externalFlash: Boolean,
+        isSubscribed: Boolean
+    ) {
         try {
-            if (photoData.isExternalFlash && !photoData.isSubscribed) {
+            if (externalFlash && !isSubscribed) {
                 Log.d(TAG, "Skipping save: external flash requires active subscription.")
                 return
             }
-            val location = if (photoData.saveLocation) locationRepository.getCurrentLocation() else null
-            val photoToSave = photoData.copy(location = location)
-            imageStorageRepository.saveCapturedPhoto(photoToSave)
+            imageStorageRepository.saveCapturedPhoto(photoData)
         } catch (e: Exception) {
             Log.e(TAG, "Error saving captured photo: ${e.message}", e)
         }

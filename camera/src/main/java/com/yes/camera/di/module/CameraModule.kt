@@ -5,6 +5,7 @@ import android.content.Context.CAMERA_SERVICE
 import android.hardware.camera2.CameraManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.repository.CameraRepository
 import com.yes.camera.data.repository.CameraRepositoryImpl
 import com.yes.camera.data.repository.ImageStorageRepository
@@ -101,19 +102,27 @@ class CameraModule {
         )
     }
 
+    @CameraScope
+    @Provides
+    fun providesCameraMapper(): CameraMapper {
+        return CameraMapper()
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @CameraScope
     @Provides
     fun providesCameraRepository(
         cameraThreadManager: CameraThreadManager,
         context: Context,
-        encoder: MediaEncoder
+        encoder: MediaEncoder,
+        cameraMapper: CameraMapper
     ): CameraRepository {
         return CameraRepositoryImpl(
             cameraThreadManager,
             context,
             context.getSystemService(CAMERA_SERVICE) as CameraManager,
-            encoder
+            encoder,
+            cameraMapper
         )
     }
 

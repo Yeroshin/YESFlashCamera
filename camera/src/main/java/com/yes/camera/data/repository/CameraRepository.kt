@@ -13,6 +13,8 @@ interface CameraRepository {
     fun subscribeCameraSettings(): StateFlow<Characteristics?>
     fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData>
     fun clearCapturedBitmap()
+    fun setCapturedBitmap(bitmap: Bitmap?)
+    fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap?
     fun subscribeHistogramBuffer(): Flow<ByteArray>
     fun getCameraSensorOrientation(backCamera: Boolean): Int
     fun updateCharacteristicsForSwitch(backCamera: Boolean, sensorOrientation: Int)

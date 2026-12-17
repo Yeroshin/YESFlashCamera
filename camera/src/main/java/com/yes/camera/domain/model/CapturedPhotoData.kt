@@ -19,7 +19,7 @@ data class CapturedPhotoData(
     val location: Location?,
     val jpegOrientation: Int,
     val exifOrientation: Int,
-    val isExternalFlash: Boolean,
+    val isExternalFlash: Boolean = false,
     val isSubscribed: Boolean
 ) {
     override fun equals(other: Any?): Boolean {
