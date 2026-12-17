@@ -191,14 +191,16 @@ class CameraModule {
         cameraRepository: CameraRepository,
         settingsRepository: SettingsRepository,
         imageStorageRepository: ImageStorageRepository,
-        locationRepository: LocationRepository
+        locationRepository: LocationRepository,
+        cameraMapper: CameraMapper
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
             cameraRepository,
             settingsRepository,
             imageStorageRepository,
-            locationRepository
+            locationRepository,
+            cameraMapper
         )
     }
 
