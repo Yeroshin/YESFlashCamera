@@ -7,6 +7,7 @@ import com.yes.shared.domain.ImgFormat
 
 data class CapturedPhotoData(
     val jpegBytes: ByteArray?,
+    val yuvBytes: ByteArray?,
     val rawBytes: ByteArray?,
     val rawWidth: Int,
     val rawHeight: Int,
@@ -32,6 +33,11 @@ data class CapturedPhotoData(
             if (!jpegBytes.contentEquals(other.jpegBytes)) return false
         } else if (other.jpegBytes != null) return false
 
+        if (yuvBytes != null) {
+            if (other.yuvBytes == null) return false
+            if (!yuvBytes.contentEquals(other.yuvBytes)) return false
+        } else if (other.yuvBytes != null) return false
+
         if (rawBytes != null) {
             if (other.rawBytes == null) return false
             if (!rawBytes.contentEquals(other.rawBytes)) return false
@@ -55,6 +61,7 @@ data class CapturedPhotoData(
 
     override fun hashCode(): Int {
         var result = jpegBytes?.contentHashCode() ?: 0
+        result = 31 * result + (yuvBytes?.contentHashCode() ?: 0)
         result = 31 * result + (rawBytes?.contentHashCode() ?: 0)
         result = 31 * result + rawWidth
         result = 31 * result + rawHeight

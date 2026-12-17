@@ -175,18 +175,21 @@ class CameraModule {
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @Provides
     fun providesSetCharacteristicsUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
         cameraRepository: CameraRepository,
         settingsRepository: SettingsRepository,
-        externalFlashCaptureUseCase: ExternalFlashCaptureUseCase
+        imageStorageRepository: ImageStorageRepository,
+        locationRepository: LocationRepository
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
             cameraRepository,
             settingsRepository,
-            externalFlashCaptureUseCase
+            imageStorageRepository,
+            locationRepository
         )
     }
 
