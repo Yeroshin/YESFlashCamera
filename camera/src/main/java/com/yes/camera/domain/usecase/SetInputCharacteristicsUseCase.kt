@@ -36,7 +36,7 @@ class SetInputCharacteristicsUseCase(
 
         if (params.characteristics.isCaptureRequested) {
             try {
-                if (params.characteristics.externalFlash && params.characteristics.isSubscribed) {
+                if (params.characteristics.externalFlash /*&& params.characteristics.isSubscribed*/) {
                     // Режим внешней вспышки: непрерывный анализ поступающих кадров YUV на предмет пика вспышки
                     Log.d(TAG, "External Flash: Starting frame subscription for flash detection...")
                     var baseLuma = 0.0
@@ -44,7 +44,7 @@ class SetInputCharacteristicsUseCase(
                     var peakLuma = 0.0
 
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
-                        val luma = calculateLuma(photoData)
+                       /* val luma = calculateLuma(photoData)
                         val threshold = params.characteristics.externalFlashPower.toDouble()
 
                         Log.d(TAG, "[External Flash] Frame received | Luma: %.2f | BaseLuma: %.2f | Threshold: %.2f".format(luma, baseLuma, threshold))
@@ -93,7 +93,15 @@ class SetInputCharacteristicsUseCase(
                             } else {
                                 Log.d(TAG, "[External Flash] Flash decaying... Luma: %.2f | PeakLuma: %.2f | Waiting for drop below threshold.".format(luma, peakLuma))
                             }
-                        }
+                        }*/
+                        val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
+                        val processedPhoto = processPhotoData(photoData)
+                        emitPreviewBitmap(processedPhoto)
+                        saveCapturedPhotoDirectly(
+                            photoData = processedPhoto,
+                            externalFlash = false,
+                            isSubscribed = params.characteristics.isSubscribed
+                        )
                     }
                 } else {
                     // Single capture mode: capture one frame, then remove render targets
