@@ -27,6 +27,8 @@ class ImageStorageRepositoryImpl(
 ) : ImageStorageRepository {
 
     override suspend fun saveCapturedPhoto(photoData: CapturedPhotoData) {
+        val saveStart = System.currentTimeMillis()
+        Log.d("TIMING_CAPTURE", "[T=$saveStart] 11. ImageStorageRepo: saveCapturedPhoto started")
         val savePath = photoData.savePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = photoData.imageFormat
 
@@ -48,25 +50,28 @@ class ImageStorageRepositoryImpl(
         val exifOrientation = photoData.exifOrientation
 
         try {
-            var rawBytes = photoData.rawBytes
+            val rawBytes = photoData.rawBytes
             if (needRaw && rawBytes == null) {
-                var attempts = 0
-                while (rawBytes == null && attempts < 10) {
-                    delay(50)
-                    attempts++
-                }
+                Log.d("TIMING_CAPTURE", "[+${System.currentTimeMillis() - saveStart}ms] ImageStorageRepo: rawBytes is null for RAW format request")
             }
+            val nameGenStart = System.currentTimeMillis()
             val baseFileName = generateNextFileName(savePath)
+            val nameGenEnd = System.currentTimeMillis()
+            Log.d("TIMING_CAPTURE", "[+${nameGenEnd - saveStart}ms (nameGen took ${nameGenEnd - nameGenStart}ms)] 12. ImageStorageRepo: generated file name '$baseFileName'")
 
             when (imageFormat) {
                 ImgFormat.JPEG -> {
                     if (jpegBytes != null) {
+                        val writeStart = System.currentTimeMillis()
                         saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
+                        val writeEnd = System.currentTimeMillis()
+                        Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (JPEG write took ${writeEnd - writeStart}ms)] 13. ImageStorageRepo: saved JPEG bytes to disk!")
                     }
                 }
 
                 ImgFormat.DNG -> {
                     if (rawBytes != null && capResult != null && cameraCharacteristics != null) {
+                        val writeStart = System.currentTimeMillis()
                         saveDngBytes(
                             context,
                             cameraCharacteristics,
@@ -79,14 +84,20 @@ class ImageStorageRepositoryImpl(
                             location,
                             exifOrientation
                         )
+                        val writeEnd = System.currentTimeMillis()
+                        Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (DNG write took ${writeEnd - writeStart}ms)] 13. ImageStorageRepo: saved DNG bytes to disk!")
                     }
                 }
 
                 ImgFormat.JPEGDNG -> {
                     if (jpegBytes != null) {
+                        val writeStart = System.currentTimeMillis()
                         saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
+                        val writeEnd = System.currentTimeMillis()
+                        Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (JPEG write took ${writeEnd - writeStart}ms)] 13a. ImageStorageRepo: saved JPEG bytes to disk!")
                     }
                     if (rawBytes != null && capResult != null && cameraCharacteristics != null) {
+                        val writeStart = System.currentTimeMillis()
                         saveDngBytes(
                             context,
                             cameraCharacteristics,
@@ -99,12 +110,14 @@ class ImageStorageRepositoryImpl(
                             location,
                             exifOrientation
                         )
+                        val writeEnd = System.currentTimeMillis()
+                        Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (DNG write took ${writeEnd - writeStart}ms)] 13b. ImageStorageRepo: saved DNG bytes to disk!")
                     }
                 }
             }
-            Log.d("ImageStorageRepo", "Saved captured frame to: $savePath / $baseFileName")
+            Log.d("TIMING_CAPTURE", "[+${System.currentTimeMillis() - saveStart}ms] ImageStorageRepo: TOTAL saveCapturedPhoto completed for $baseFileName")
         } catch (e: Exception) {
-            Log.e("ImageStorageRepo", "Error saving captured frame: ${e.message}", e)
+            Log.e("TIMING_CAPTURE", "Error saving captured frame: ${e.message}", e)
         }
     }
 

@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Range
+import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.utils.CameraThreadManager
 import io.mockk.*
@@ -69,7 +70,7 @@ class CameraRepositoryTest {
         builder = mockk<CaptureRequest.Builder>(relaxed = true)
         every { builder.build() } returns mockk()
 
-        repository = CameraRepositoryImpl(cameraThreadManager, context, cameraManager, encoder)
+        repository = CameraRepositoryImpl(cameraThreadManager, context, cameraManager, encoder, CameraMapper())
         repository.cameraSession = cameraSession
         repository.persistentBuilder = builder
         repository.cameraDevice = cameraDevice

@@ -121,6 +121,8 @@ class CameraViewModel(
     }
 
     private fun performSingleCapture(isSubscribed: Boolean) {
+        val startTime = System.currentTimeMillis()
+        Log.d("TIMING_CAPTURE", "[T=0ms | $startTime] 01. CameraVM: performSingleCapture triggered (isSubscribed=$isSubscribed)")
         val captureCharacteristics = _characteristicsInternal.value.copy(
             isCaptureRequested = true,
             isSubscribed = isSubscribed
@@ -129,7 +131,7 @@ class CameraViewModel(
         val domainModel = mapper.map(captureCharacteristics)
         launchHybridUseCase(
             onError = { Log.e(TAG, "Single capture error: ${it.message}") },
-            onComplete = { Log.d(TAG, "Single capture sequence completed") },
+            onComplete = { Log.d("TIMING_CAPTURE", "[+${System.currentTimeMillis() - startTime}ms] Single capture sequence completed") },
             block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
         )
     }

@@ -144,46 +144,63 @@ class CameraMapper {
         val nv21 = ByteArray(ySize + uvSize)
 
         try {
-            val yBuffer = image.planes[0].buffer
-            val uBuffer = image.planes[1].buffer
-            val vBuffer = image.planes[2].buffer
+            val yPlane = image.planes[0]
+            val uPlane = image.planes[1]
+            val vPlane = image.planes[2]
+
+            val yBuffer = yPlane.buffer.duplicate()
+            val uBuffer = uPlane.buffer.duplicate()
+            val vBuffer = vPlane.buffer.duplicate()
 
             yBuffer.rewind()
             uBuffer.rewind()
             vBuffer.rewind()
 
-            val yRowStride = image.planes[0].rowStride
-            val yPixelStride = image.planes[0].pixelStride
+            val yRowStride = yPlane.rowStride
+            val yPixelStride = yPlane.pixelStride
 
             var pos = 0
-            for (row in 0 until height) {
-                val rowLength = minOf(width, yBuffer.remaining())
-                if (rowLength <= 0) break
-                for (col in 0 until rowLength) {
-                    val yIndex = row * yRowStride + col * yPixelStride
-                    if (yIndex < yBuffer.capacity()) {
-                        nv21[pos++] = yBuffer.get(yIndex)
-                    } else {
-                        nv21[pos++] = 0
+            if (yPixelStride == 1 && yRowStride == width) {
+                val copySize = minOf(ySize, yBuffer.remaining())
+                yBuffer.get(nv21, 0, copySize)
+                pos = ySize
+            } else {
+                for (row in 0 until height) {
+                    val rowStart = row * yRowStride
+                    if (rowStart < yBuffer.limit()) {
+                        yBuffer.position(rowStart)
+                        val bytesToRead = minOf(width, yBuffer.remaining())
+                        if (bytesToRead > 0) {
+                            yBuffer.get(nv21, pos, bytesToRead)
+                        }
                     }
+                    pos += width
                 }
             }
+
+            val uBytes = ByteArray(uBuffer.remaining())
+            uBuffer.get(uBytes)
+
+            val vBytes = ByteArray(vBuffer.remaining())
+            vBuffer.get(vBytes)
 
             val uvHeight = height / 2
             val uvWidth = width / 2
 
-            val vRowStride = image.planes[2].rowStride
-            val vPixelStride = image.planes[2].pixelStride
-            val uRowStride = image.planes[1].rowStride
-            val uPixelStride = image.planes[1].pixelStride
+            val vRowStride = vPlane.rowStride
+            val vPixelStride = vPlane.pixelStride
+            val uRowStride = uPlane.rowStride
+            val uPixelStride = uPlane.pixelStride
 
             for (row in 0 until uvHeight) {
+                val vRowStart = row * vRowStride
+                val uRowStart = row * uRowStride
                 for (col in 0 until uvWidth) {
-                    val uIndex = row * uRowStride + col * uPixelStride
-                    val vIndex = row * vRowStride + col * vPixelStride
+                    val vIndex = vRowStart + col * vPixelStride
+                    val uIndex = uRowStart + col * uPixelStride
 
-                    val vVal = if (vIndex < vBuffer.capacity()) vBuffer.get(vIndex) else 0
-                    val uVal = if (uIndex < uBuffer.capacity()) uBuffer.get(uIndex) else 0
+                    val vVal = if (vIndex in vBytes.indices) vBytes[vIndex] else 0
+                    val uVal = if (uIndex in uBytes.indices) uBytes[uIndex] else 0
 
                     nv21[pos++] = vVal
                     nv21[pos++] = uVal

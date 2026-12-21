@@ -209,7 +209,22 @@ class CameraRepositoryImpl(
     }
 
     override fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap? {
-        val decodedBitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: return null
+        val boundsOptions = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, boundsOptions)
+
+        val maxDim = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
+        var sampleSize = 1
+        val targetSize = 1280
+        while (maxDim / (sampleSize * 2) >= targetSize) {
+            sampleSize *= 2
+        }
+
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+        val decodedBitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, decodeOptions) ?: return null
         return processCapturedBitmap(decodedBitmap)
     }
 
@@ -334,12 +349,12 @@ class CameraRepositoryImpl(
        }
     }
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
+        val yuvAcquireStart = System.currentTimeMillis()
         reader.acquireLatestImage()?.use { image ->
             try {
-               /* lastYuvBytes = cameraMapper.extractYuvBytes(image)
-                lastYuvWidth = image.width
-                lastYuvHeight = image.height
-                emitCapturedPhotoData()*/
+                if (appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true) {
+                    Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06. CameraRepo: listenerYUV acquired YUV image (${image.width}x${image.height}) from hardware!")
+                }
                 appliedCharacteristics?.let {
                     flashProcessor?.process(image, it.externalFlashPower.toFloat())?:run {
                         lastYuvBytes = cameraMapper.extractYuvBytes(image)
@@ -348,20 +363,18 @@ class CameraRepositoryImpl(
                         emitCapturedPhotoData()
                     }
                 }
-
-                // Эмитим в UseCase только когда яркость упала обратно и пик подтвержден
-
-
             } catch (e: Exception) {
                 Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
             }
         }
     }
 
-    private fun emitCapturedPhotoData(
-
-    ) {
+    private fun emitCapturedPhotoData() {
+        val emitTime = System.currentTimeMillis()
         val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return
+        if (characteristics.isCaptureRequested) {
+            Log.d("TIMING_CAPTURE", "[T=$emitTime] 06b. CameraRepo: emitting CapturedPhotoData to _capturedPhotoFlow")
+        }
         val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = characteristics.imgFormat
         val saveLocation = characteristics.saveLocation
@@ -659,14 +672,10 @@ class CameraRepositoryImpl(
     private val UPDATE_TOKEN = Any()
 
     override fun startPreviewCaptureRequest(characteristics: Characteristics) {
+        if (characteristics.isCaptureRequested) {
+            Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02b. CameraRepo: startPreviewCaptureRequest (isCaptureRequested=true)")
+        }
         lastCharacteristics = characteristics
-       /* val action = Runnable { processPreviewCaptureRequest(characteristics) }
-        if (Looper.myLooper() == cameraThreadManager.handler.looper) {
-            processPreviewCaptureRequest(characteristics)
-        } else {
-            cameraThreadManager.handler.removeCallbacksAndMessages(UPDATE_TOKEN)
-            cameraThreadManager.handler.postDelayed(action, UPDATE_TOKEN, 0L)
-        }*/
         processPreviewCaptureRequest(characteristics)
     }
 
@@ -722,6 +731,7 @@ class CameraRepositoryImpl(
             }
 
             if (characteristics.isCaptureRequested) {
+                Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02c. CameraRepo: processPreviewCaptureRequest setRepeatingRequest WITH capture targets (format=${characteristics.imgFormat})")
                 when (characteristics.imgFormat) {
                     ImgFormat.JPEG -> {
                         persistentBuilder?.addTarget(captureSurfaceYUV)
@@ -774,10 +784,11 @@ class CameraRepositoryImpl(
 
     override fun removeRenderTargets() {
         try {
-           /* imageReaderJpeg.setOnImageAvailableListener(null, null)
-            imageReaderRaw.setOnImageAvailableListener(null, null)*/
+            Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] CameraRepo: removeRenderTargets called -> removing YUV/RAW surfaces and reverting to preview targets only")
             persistentBuilder?.removeTarget(captureSurfaceYUV)
             persistentBuilder?.removeTarget(captureSurfaceRaw)
+            appliedCharacteristics = appliedCharacteristics?.copy(isCaptureRequested = false)
+            _characteristicsFlow.update { it?.copy(isCaptureRequested = false) }
             val builder = persistentBuilder ?: return
             val session = cameraSession ?: return
             session.setRepeatingRequest(
@@ -787,7 +798,6 @@ class CameraRepositoryImpl(
             )
         } catch (_: Exception) {
         }
-       // restorePreviewRepeatingRequest()
     }
 
 

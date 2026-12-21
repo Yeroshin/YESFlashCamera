@@ -27,77 +27,33 @@ class SetInputCharacteristicsUseCase(
     private val cameraMapper: CameraMapper = CameraMapper()
 ) : UseCase<SetInputCharacteristicsUseCase.Params, Unit>(dispatcher) {
 
-    private val TAG = "SetInputCharacteristicsUC"
+    private val LOG_TAG = "TIMING_CAPTURE"
     
     // Мгновенная часть: Камера
     override fun runSync(params: Params) {
+        if (params.characteristics.isCaptureRequested) {
+            Log.d(LOG_TAG, "[T=${System.currentTimeMillis()}ms] 02. SetInputCharacteristicsUC.runSync: starting preview capture request")
+        }
         cameraRepository.startPreviewCaptureRequest(params.characteristics)
     }
 
     // Асинхронная часть: Диск и подписка на захват кадров
     override suspend fun run(params: Params) {
+        val ucStartTime = System.currentTimeMillis()
+        if (params.characteristics.isCaptureRequested) {
+            Log.d(LOG_TAG, "[T=$ucStartTime] 03. SetInputCharacteristicsUC.run: starting settings update")
+        }
         settingsRepository.setCharacteristics(params.characteristics)
+        if (params.characteristics.isCaptureRequested) {
+            Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 04. SetInputCharacteristicsUC.run: settings update finished")
+        }
 
         if (params.characteristics.isCaptureRequested) {
             try {
                 if (params.characteristics.externalFlash /*&& params.characteristics.isSubscribed*/) {
-                    // Режим внешней вспышки: непрерывный анализ поступающих кадров YUV на предмет пика вспышки
-                    Log.d(TAG, "External Flash: Starting frame subscription for flash detection...")
-                   cameraRepository.setFrameProcessor(
-                        true
-                    )
+                    Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] External Flash: Starting frame subscription...")
+                    cameraRepository.setFrameProcessor(true)
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
-                       /* val luma = calculateLuma(photoData)
-                        val threshold = params.characteristics.externalFlashPower.toDouble()
-
-                        Log.d(TAG, "[External Flash] Frame received | Luma: %.2f | BaseLuma: %.2f | Threshold: %.2f".format(luma, baseLuma, threshold))
-
-                        if (baseLuma == 0.0) {
-                            baseLuma = luma
-                            Log.d(TAG, "[External Flash] Initialized baseline luma = %.2f".format(baseLuma))
-                            return@collect
-                        }
-
-                        if (bufferedPeakPhotoData == null) {
-                            // Ожидаем вспышку: яркость кадра должна превысить базовый уровень на величину externalFlashPower (threshold)
-                            if (luma > baseLuma + threshold) {
-                                Log.d(TAG, "[External Flash] FLASH PEAK DETECTED! Current Luma (%.2f) > BaseLuma (%.2f) + Threshold (%.2f). Buffering peak frame into temporary buffer.".format(luma, baseLuma, threshold))
-                                bufferedPeakPhotoData = photoData
-                                peakLuma = luma
-                            } else {
-                                // Вспышка не обнаружена, обновляем базовый уровень освещенности для отслеживания изменений среды
-                                baseLuma = luma
-                                Log.d(TAG, "[External Flash] Baseline luma updated to %.2f".format(baseLuma))
-                            }
-                        } else {
-                            // Кадр со вспышкой сохранен во временный буфер: отслеживаем дальнейшую динамику (рост пика или спад)
-                            if (luma >= peakLuma) {
-                                // Яркость вспышки выросла еще сильнее — обновляем временный буфер более ярким пиковым кадром
-                                Log.d(TAG, "[External Flash] Higher flash peak detected! Luma (%.2f) >= Previous Peak (%.2f). Updating temporary buffer with brighter frame.".format(luma, peakLuma))
-                                bufferedPeakPhotoData = photoData
-                                peakLuma = luma
-                            } else if (luma < baseLuma + threshold) {
-                                // FLASH DROP DETECTED! Яркость упала до базового уровня — импульс вспышки завершен!
-                                Log.d(TAG, "[External Flash] FLASH DROP DETECTED! Luma (%.2f) dropped back below baseLuma + threshold. Confirming flash capture!".format(luma))
-                                val peakPhoto = bufferedPeakPhotoData!!
-                                bufferedPeakPhotoData = null
-                                baseLuma = luma
-                                peakLuma = 0.0
-
-                                // Извлекаем сохраненный из буфера пиковый кадр, генерируем превью и сохраняем на диск
-                                val processedPhoto = processPhotoData(peakPhoto)
-                                emitPreviewBitmap(processedPhoto)
-                                saveCapturedPhotoDirectly(
-                                    photoData = processedPhoto,
-                                    externalFlash = true,
-                                    isSubscribed = params.characteristics.isSubscribed
-                                )
-                                Log.d(TAG, "[External Flash] SUCCESS: Peak flash frame saved from temporary buffer to disk!")
-                            } else {
-                                Log.d(TAG, "[External Flash] Flash decaying... Luma: %.2f | PeakLuma: %.2f | Waiting for drop below threshold.".format(luma, peakLuma))
-                            }
-                        }*/
-                        val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
                         val processedPhoto = processPhotoData(photoData)
                         emitPreviewBitmap(processedPhoto)
                         if (params.characteristics.isSubscribed){
@@ -107,23 +63,40 @@ class SetInputCharacteristicsUseCase(
                                 isSubscribed = params.characteristics.isSubscribed
                             )
                         }
-
                     }
                 } else {
-                    // Single capture mode: capture one frame, then remove render targets
+                    Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 05. SetInputCharacteristicsUC: disabling frame processor & subscribing to photo flow...")
                     cameraRepository.setFrameProcessor(false)
+                    val subWaitStart = System.currentTimeMillis()
                     val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
+                    val subWaitEnd = System.currentTimeMillis()
+                    Log.d(LOG_TAG, "[+${subWaitEnd - ucStartTime}ms (wait for frame took ${subWaitEnd - subWaitStart}ms)] 07. SetInputCharacteristicsUC: photoData received from flow!")
+
+                    // Immediately remove capture surfaces from repeating request so hardware reverts to preview-only
+                    cameraRepository.removeRenderTargets()
+
+                    val processStart = System.currentTimeMillis()
                     val processedPhoto = processPhotoData(photoData)
-                    emitPreviewBitmap(processedPhoto)
+                    val processEnd = System.currentTimeMillis()
+                    Log.d(LOG_TAG, "[+${processEnd - ucStartTime}ms (YUV->JPEG/location took ${processEnd - processStart}ms)] 08. SetInputCharacteristicsUC: processPhotoData completed")
+
+                    val saveStart = System.currentTimeMillis()
                     saveCapturedPhotoDirectly(
                         photoData = processedPhoto,
                         externalFlash = false,
                         isSubscribed = params.characteristics.isSubscribed
                     )
+                    val saveEnd = System.currentTimeMillis()
+                    Log.d(LOG_TAG, "[+${saveEnd - ucStartTime}ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!")
+
+                    val previewStart = System.currentTimeMillis()
+                    emitPreviewBitmap(processedPhoto)
+                    Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
+
                     cameraRepository.removeRenderTargets()
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Error in capture flow subscription: ${e.message}", e)
+                Log.e(LOG_TAG, "Error in capture flow subscription: ${e.message}", e)
             }
         } else {
             cameraRepository.removeRenderTargets()
@@ -192,12 +165,12 @@ class SetInputCharacteristicsUseCase(
     ) {
         try {
             if (externalFlash && !isSubscribed) {
-                Log.d(TAG, "Skipping save: external flash requires active subscription.")
+                Log.d(LOG_TAG, "Skipping save: external flash requires active subscription.")
                 return
             }
             imageStorageRepository.saveCapturedPhoto(photoData)
         } catch (e: Exception) {
-            Log.e(TAG, "Error saving captured photo: ${e.message}", e)
+            Log.e(LOG_TAG, "Error saving captured photo: ${e.message}", e)
         }
     }
 
