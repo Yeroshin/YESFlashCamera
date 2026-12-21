@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -42,6 +43,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -113,10 +115,18 @@ fun SettingsScreenSuccessNew(
         }
     )
 
+    var showExternalFlashHelpDialog by remember { mutableStateOf(false) }
+
     val toggleLocation = { targetState: Boolean ->
         if (targetState) {
-            val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val fine = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
             if (fine || coarse) {
                 onSettingsChanged(settingsUI.copy(saveLocation = true))
             } else {
@@ -136,11 +146,15 @@ fun SettingsScreenSuccessNew(
         contract = ActivityResultContracts.OpenDocumentTree(),
         onResult = { uri: Uri? ->
             uri?.let {
-                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                val takeFlags =
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 try {
                     context.contentResolver.takePersistableUriPermission(it, takeFlags)
                 } catch (e: Exception) {
-                    Log.e("SettingsScreen", "Failed to take persistable URI permission: ${e.message}")
+                    Log.e(
+                        "SettingsScreen",
+                        "Failed to take persistable URI permission: ${e.message}"
+                    )
                 }
                 val path = it.toString()
                 onSettingsChanged(settingsUI.copy(storagePath = path, rawStoragePath = path))
@@ -238,7 +252,10 @@ fun SettingsScreenSuccessNew(
                                         .padding(all = 16.dp)
                                 ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                        horizontalArrangement = Arrangement.spacedBy(
+                                            16.dp,
+                                            Alignment.Start
+                                        ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -247,7 +264,11 @@ fun SettingsScreenSuccessNew(
                                             modifier = Modifier
                                                 .requiredSize(size = 40.dp)
                                                 .clip(shape = RoundedCornerShape(9999.dp))
-                                                .background(color = AppTheme.colors.surface.copy(alpha = 0.7f))
+                                                .background(
+                                                    color = AppTheme.colors.surface.copy(
+                                                        alpha = 0.7f
+                                                    )
+                                                )
                                         ) {
                                             Image(
                                                 painter = painterResource(id = R.drawable.camera),
@@ -256,7 +277,10 @@ fun SettingsScreenSuccessNew(
                                             )
                                         }
                                         Column(
-                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                            verticalArrangement = Arrangement.spacedBy(
+                                                2.dp,
+                                                Alignment.Top
+                                            ),
                                             modifier = Modifier.weight(weight = 1f)
                                         ) {
                                             Text(
@@ -271,7 +295,9 @@ fun SettingsScreenSuccessNew(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
-                                                text = if (settingsUI.resolutionValue.isNotEmpty()) settingsUI.resolutionValue else stringResource(R.string.standard_resolution),
+                                                text = if (settingsUI.resolutionValue.isNotEmpty()) settingsUI.resolutionValue else stringResource(
+                                                    R.string.standard_resolution
+                                                ),
                                                 color = AppTheme.colors.textSecondary,
                                                 lineHeight = 1.43.em,
                                                 style = TextStyle(
@@ -303,7 +329,8 @@ fun SettingsScreenSuccessNew(
                                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                                         ) {
                                             Text(
-                                                text = if (settingsUI.resolutionValue.isNotEmpty()) settingsUI.resolutionValue else (settingsUI.resolutionItems.list.firstOrNull() ?: stringResource(R.string.select_resolution)),
+                                                text = if (settingsUI.resolutionValue.isNotEmpty()) settingsUI.resolutionValue else (settingsUI.resolutionItems.list.firstOrNull()
+                                                    ?: stringResource(R.string.select_resolution)),
                                                 color = AppTheme.colors.primaryAccent,
                                                 style = TextStyle(
                                                     fontSize = 14.sp,
@@ -338,7 +365,11 @@ fun SettingsScreenSuccessNew(
                                                         )
                                                     },
                                                     onClick = {
-                                                        onSettingsChanged(settingsUI.copy(resolutionValue = resItem))
+                                                        onSettingsChanged(
+                                                            settingsUI.copy(
+                                                                resolutionValue = resItem
+                                                            )
+                                                        )
                                                         resolutionExpanded = false
                                                     },
                                                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
@@ -362,7 +393,10 @@ fun SettingsScreenSuccessNew(
                                         .padding(all = 16.dp)
                                 ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                        horizontalArrangement = Arrangement.spacedBy(
+                                            16.dp,
+                                            Alignment.Start
+                                        ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -371,7 +405,11 @@ fun SettingsScreenSuccessNew(
                                             modifier = Modifier
                                                 .requiredSize(size = 40.dp)
                                                 .clip(shape = RoundedCornerShape(9999.dp))
-                                                .background(color = AppTheme.colors.surface.copy(alpha = 0.7f))
+                                                .background(
+                                                    color = AppTheme.colors.surface.copy(
+                                                        alpha = 0.7f
+                                                    )
+                                                )
                                         ) {
                                             Image(
                                                 painter = painterResource(id = R.drawable.film),
@@ -380,11 +418,17 @@ fun SettingsScreenSuccessNew(
                                             )
                                         }
                                         Column(
-                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                            verticalArrangement = Arrangement.spacedBy(
+                                                2.dp,
+                                                Alignment.Top
+                                            ),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.Start),
+                                                horizontalArrangement = Arrangement.spacedBy(
+                                                    4.dp,
+                                                    Alignment.Start
+                                                ),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -401,7 +445,11 @@ fun SettingsScreenSuccessNew(
                                                 Row(
                                                     modifier = Modifier
                                                         .clip(shape = RoundedCornerShape(16.dp))
-                                                        .background(color = AppTheme.colors.surface.copy(alpha = 0.8f))
+                                                        .background(
+                                                            color = AppTheme.colors.surface.copy(
+                                                                alpha = 0.8f
+                                                            )
+                                                        )
                                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
@@ -447,7 +495,8 @@ fun SettingsScreenSuccessNew(
                                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                                         ) {
                                             Text(
-                                                text = if (settingsUI.imgFormatValue.isNotEmpty()) settingsUI.imgFormatValue else (settingsUI.imgFormatItems.list.firstOrNull() ?: "JPEG"),
+                                                text = if (settingsUI.imgFormatValue.isNotEmpty()) settingsUI.imgFormatValue else (settingsUI.imgFormatItems.list.firstOrNull()
+                                                    ?: "JPEG"),
                                                 color = AppTheme.colors.primaryAccent,
                                                 style = TextStyle(
                                                     fontSize = 14.sp,
@@ -471,20 +520,27 @@ fun SettingsScreenSuccessNew(
                                             modifier = Modifier
                                                 .background(color = AppTheme.colors.surface)
                                         ) {
-                                            val formatList = settingsUI.imgFormatItems.list.ifEmpty {
-                                                listOf("JPEG", "DNG", "JPEG+DNG")
-                                            }
+                                            val formatList =
+                                                settingsUI.imgFormatItems.list.ifEmpty {
+                                                    listOf("JPEG", "DNG", "JPEG+DNG")
+                                                }
                                             formatList.forEach { fmtItem ->
                                                 DropdownMenuItem(
                                                     text = {
                                                         Text(
                                                             text = fmtItem,
-                                                            color = if (fmtItem == settingsUI.imgFormatValue) Color(0xffd3e2ff) else Color(0xffc3c6d0),
+                                                            color = if (fmtItem == settingsUI.imgFormatValue) Color(
+                                                                0xffd3e2ff
+                                                            ) else Color(0xffc3c6d0),
                                                             style = TextStyle(fontSize = 14.sp)
                                                         )
                                                     },
                                                     onClick = {
-                                                        onSettingsChanged(settingsUI.copy(imgFormatValue = fmtItem))
+                                                        onSettingsChanged(
+                                                            settingsUI.copy(
+                                                                imgFormatValue = fmtItem
+                                                            )
+                                                        )
                                                         formatExpanded = false
                                                     },
                                                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
@@ -502,7 +558,10 @@ fun SettingsScreenSuccessNew(
                                             .padding(top = 8.dp, start = 4.dp, end = 4.dp)
                                     ) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.Start),
+                                            horizontalArrangement = Arrangement.spacedBy(
+                                                4.dp,
+                                                Alignment.Start
+                                            ),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Image(
@@ -516,11 +575,11 @@ fun SettingsScreenSuccessNew(
                                                 style = MaterialTheme.typography.labelSmall
                                             )
                                         }
-                                        Text(
-                                            text = stringResource(R.string.ultra_hdr_enabled),
-                                            color = AppTheme.colors.primaryAccent,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
+                                        /* Text(
+                                             text = stringResource(R.string.ultra_hdr_enabled),
+                                             color = AppTheme.colors.primaryAccent,
+                                             style = MaterialTheme.typography.labelSmall
+                                         )*/
                                     }
                                 }
                             }
@@ -542,7 +601,10 @@ fun SettingsScreenSuccessNew(
                                     .padding(all = 16.dp)
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        16.dp,
+                                        Alignment.Start
+                                    ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -560,7 +622,10 @@ fun SettingsScreenSuccessNew(
                                         )
                                     }
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            2.dp,
+                                            Alignment.Top
+                                        ),
                                         modifier = Modifier.weight(weight = 1f)
                                     ) {
                                         Text(
@@ -638,7 +703,12 @@ fun SettingsScreenSuccessNew(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
-                                                .fillMaxWidth(settingsUI.storageProgress.coerceIn(0f, 1f))
+                                                .fillMaxWidth(
+                                                    settingsUI.storageProgress.coerceIn(
+                                                        0f,
+                                                        1f
+                                                    )
+                                                )
                                                 .clip(shape = RoundedCornerShape(9999.dp))
                                                 .background(color = AppTheme.colors.primaryAccent)
                                         )
@@ -656,7 +726,10 @@ fun SettingsScreenSuccessNew(
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                         Text(
-                                            text = stringResource(R.string.storage_percent_used, (settingsUI.storageProgress * 100).toInt()),
+                                            text = stringResource(
+                                                R.string.storage_percent_used,
+                                                (settingsUI.storageProgress * 100).toInt()
+                                            ),
                                             color = AppTheme.colors.primaryAccent,
                                             style = MaterialTheme.typography.labelSmall
                                         )
@@ -681,7 +754,10 @@ fun SettingsScreenSuccessNew(
                             ) {
                                 // Категория 3.1: Полноэкранный видоискатель (Full screen viewfinder)
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        16.dp,
+                                        Alignment.Start
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -705,7 +781,10 @@ fun SettingsScreenSuccessNew(
                                         )
                                     }
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            2.dp,
+                                            Alignment.Top
+                                        ),
                                         modifier = Modifier.weight(weight = 1f)
                                     ) {
                                         Text(
@@ -745,7 +824,10 @@ fun SettingsScreenSuccessNew(
 
                                 // Категория 3.2: Сетка и уровень (Grid and level)
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        16.dp,
+                                        Alignment.Start
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -769,7 +851,10 @@ fun SettingsScreenSuccessNew(
                                         )
                                     }
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            2.dp,
+                                            Alignment.Top
+                                        ),
                                         modifier = Modifier.weight(weight = 1f)
                                     ) {
                                         Text(
@@ -809,7 +894,10 @@ fun SettingsScreenSuccessNew(
 
                                 // Категория 3.3: Геометки (Save location)
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        16.dp,
+                                        Alignment.Start
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -833,7 +921,10 @@ fun SettingsScreenSuccessNew(
                                         )
                                     }
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            2.dp,
+                                            Alignment.Top
+                                        ),
                                         modifier = Modifier.weight(weight = 1f)
                                     ) {
                                         Text(
@@ -876,7 +967,10 @@ fun SettingsScreenSuccessNew(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                        horizontalArrangement = Arrangement.spacedBy(
+                                            16.dp,
+                                            Alignment.Start
+                                        ),
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -891,7 +985,11 @@ fun SettingsScreenSuccessNew(
                                             modifier = Modifier
                                                 .requiredSize(size = 40.dp)
                                                 .clip(shape = RoundedCornerShape(9999.dp))
-                                                .background(color = AppTheme.colors.surface.copy(alpha = 0.7f))
+                                                .background(
+                                                    color = AppTheme.colors.surface.copy(
+                                                        alpha = 0.7f
+                                                    )
+                                                )
                                         ) {
                                             Image(
                                                 painter = painterResource(id = com.yes.shared.R.drawable.flash_on),
@@ -900,7 +998,10 @@ fun SettingsScreenSuccessNew(
                                             )
                                         }
                                         Column(
-                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                            verticalArrangement = Arrangement.spacedBy(
+                                                2.dp,
+                                                Alignment.Top
+                                            ),
                                             modifier = Modifier.weight(weight = 1f)
                                         ) {
                                             Row(
@@ -926,11 +1027,20 @@ fun SettingsScreenSuccessNew(
                                                         modifier = Modifier
                                                             .wrapContentWidth(unbounded = true)
                                                             .clip(RoundedCornerShape(4.dp))
-                                                            .background(AppTheme.colors.primaryAccent.copy(alpha = 0.2f))
+                                                            .background(
+                                                                AppTheme.colors.primaryAccent.copy(
+                                                                    alpha = 0.2f
+                                                                )
+                                                            )
                                                             .clickable(onClick = onBillingClick)
-                                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            .padding(
+                                                                horizontal = 6.dp,
+                                                                vertical = 2.dp
+                                                            ),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(
+                                                            4.dp
+                                                        )
                                                     ) {
                                                         Image(
                                                             painter = painterResource(id = com.yes.shared.R.drawable.crown),
@@ -943,13 +1053,18 @@ fun SettingsScreenSuccessNew(
                                                             color = AppTheme.colors.primaryAccent,
                                                             maxLines = 1,
                                                             softWrap = false,
-                                                            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                            style = TextStyle(
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
                                                         )
                                                     }
                                                 }
                                             }
                                             Text(
-                                                text = if (!isSubscribed) "Предпросмотр доступен бесплатно. Для сохранения снимков требуется PRO-подписка" else stringResource(R.string.external_flash_desc),
+                                                text = if (!isSubscribed) "Предпросмотр доступен бесплатно. Для сохранения снимков требуется PRO-подписка" else stringResource(
+                                                    R.string.external_flash_desc
+                                                ),
                                                 color = AppTheme.colors.textSecondary,
                                                 lineHeight = 1.43.em,
                                                 style = TextStyle(
@@ -957,6 +1072,29 @@ fun SettingsScreenSuccessNew(
                                                     letterSpacing = 0.25.sp
                                                 )
                                             )
+                                            Row(
+                                                modifier = Modifier
+                                                    .padding(top = 6.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(AppTheme.colors.primaryAccent.copy(alpha = 0.15f))
+                                                    .clickable { showExternalFlashHelpDialog = true }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(id = R.drawable.help),
+                                                    contentDescription = stringResource(R.string.cd_info),
+                                                    colorFilter = ColorFilter.tint(AppTheme.colors.primaryAccent),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = "External flash mode information", // или короче: "How external flash works"
+                                                    color = AppTheme.colors.primaryAccent,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
                                         }
                                         SettingsSwitch(
                                             checked = settingsUI.externalFlash,
@@ -964,17 +1102,25 @@ fun SettingsScreenSuccessNew(
                                                 onSettingsChanged(settingsUI.copy(externalFlash = isChecked))
                                             }
                                         )
+
                                     }
 
                                     if (settingsUI.externalFlash) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = 72.dp, end = 16.dp, bottom = 16.dp),
+                                                .padding(
+                                                    start = 72.dp,
+                                                    end = 16.dp,
+                                                    bottom = 16.dp
+                                                ),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
-                                                text = stringResource(R.string.external_flash_power, settingsUI.externalFlashPower),
+                                                text = stringResource(
+                                                    R.string.external_flash_power,
+                                                    settingsUI.externalFlashPower
+                                                ),
                                                 color = AppTheme.colors.textPrimary,
                                                 style = TextStyle(
                                                     fontSize = 14.sp,
@@ -985,13 +1131,19 @@ fun SettingsScreenSuccessNew(
                                             Slider(
                                                 value = settingsUI.externalFlashPower.toFloat(),
                                                 onValueChange = { newValue ->
-                                                    onSettingsChanged(settingsUI.copy(externalFlashPower = newValue.roundToInt()))
+                                                    onSettingsChanged(
+                                                        settingsUI.copy(
+                                                            externalFlashPower = newValue.roundToInt()
+                                                        )
+                                                    )
                                                 },
                                                 valueRange = 0f..100f,
                                                 colors = SliderDefaults.colors(
                                                     thumbColor = AppTheme.colors.primaryAccent,
                                                     activeTrackColor = AppTheme.colors.primaryAccent,
-                                                    inactiveTrackColor = AppTheme.colors.stroke.copy(alpha = 0.5f)
+                                                    inactiveTrackColor = AppTheme.colors.stroke.copy(
+                                                        alpha = 0.5f
+                                                    )
                                                 )
                                             )
                                         }
@@ -1010,7 +1162,10 @@ fun SettingsScreenSuccessNew(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                        horizontalArrangement = Arrangement.spacedBy(
+                                            16.dp,
+                                            Alignment.Start
+                                        ),
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1025,7 +1180,11 @@ fun SettingsScreenSuccessNew(
                                             modifier = Modifier
                                                 .requiredSize(size = 40.dp)
                                                 .clip(shape = RoundedCornerShape(9999.dp))
-                                                .background(color = AppTheme.colors.surface.copy(alpha = 0.7f))
+                                                .background(
+                                                    color = AppTheme.colors.surface.copy(
+                                                        alpha = 0.7f
+                                                    )
+                                                )
                                         ) {
                                             Image(
                                                 painter = painterResource(id = com.yes.settings.R.drawable.histogram),
@@ -1034,7 +1193,10 @@ fun SettingsScreenSuccessNew(
                                             )
                                         }
                                         Column(
-                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                            verticalArrangement = Arrangement.spacedBy(
+                                                2.dp,
+                                                Alignment.Top
+                                            ),
                                             modifier = Modifier.weight(weight = 1f)
                                         ) {
                                             Text(
@@ -1086,7 +1248,10 @@ fun SettingsScreenSuccessNew(
                                     .padding(all = 16.dp)
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        16.dp,
+                                        Alignment.Start
+                                    ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -1104,7 +1269,10 @@ fun SettingsScreenSuccessNew(
                                         )
                                     }
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            2.dp,
+                                            Alignment.Top
+                                        ),
                                         modifier = Modifier.weight(weight = 1f)
                                     ) {
                                         Text(
@@ -1148,7 +1316,9 @@ fun SettingsScreenSuccessNew(
                                             .padding(horizontal = 16.dp, vertical = 14.dp)
                                     ) {
                                         Text(
-                                            text = if (settingsUI.themeValue.isNotEmpty()) settingsUI.themeValue else stringResource(R.string.theme_dark_default),
+                                            text = if (settingsUI.themeValue.isNotEmpty()) settingsUI.themeValue else stringResource(
+                                                R.string.theme_dark_default
+                                            ),
                                             color = AppTheme.colors.primaryAccent,
                                             style = TextStyle(
                                                 fontSize = 14.sp,
@@ -1216,7 +1386,10 @@ fun SettingsScreenSuccessNew(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        4.dp,
+                                        Alignment.CenterHorizontally
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1225,10 +1398,12 @@ fun SettingsScreenSuccessNew(
                                         .clickable {
                                             onSettingsChanged(
                                                 SettingsUI(
-                                                    resolutionValue = settingsUI.resolutionItems.list.firstOrNull() ?: "12 MP",
+                                                    resolutionValue = settingsUI.resolutionItems.list.firstOrNull()
+                                                        ?: "12 MP",
                                                     resolutionItems = settingsUI.resolutionItems,
                                                     fullScreen = true,
-                                                    imgFormatValue = settingsUI.imgFormatItems.list.firstOrNull() ?: "JPEG",
+                                                    imgFormatValue = settingsUI.imgFormatItems.list.firstOrNull()
+                                                        ?: "JPEG",
                                                     imgFormatItems = settingsUI.imgFormatItems,
                                                     gridEnabled = true,
                                                     saveLocation = false,
@@ -1255,7 +1430,10 @@ fun SettingsScreenSuccessNew(
 
                                 // Динамический вывод наименования и версии приложения
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        8.dp,
+                                        Alignment.Start
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
@@ -1271,7 +1449,10 @@ fun SettingsScreenSuccessNew(
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                     Text(
-                                        text = stringResource(R.string.app_version_format, BuildConfig.VERSION_NAME),
+                                        text = stringResource(
+                                            R.string.app_version_format,
+                                            BuildConfig.VERSION_NAME
+                                        ),
                                         color = AppTheme.colors.textSecondary.copy(alpha = 0.6f),
                                         lineHeight = 1.45.em,
                                         style = MaterialTheme.typography.labelSmall
@@ -1284,6 +1465,43 @@ fun SettingsScreenSuccessNew(
             }
         }
     }
+
+    if (showExternalFlashHelpDialog) {
+        AlertDialog(
+            onDismissRequest = { showExternalFlashHelpDialog = false },
+            containerColor = AppTheme.colors.surface,
+            titleContentColor = AppTheme.colors.textPrimary,
+            textContentColor = AppTheme.colors.textSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.external_flash_title),
+                    style = TextStyle(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.external_flash_mode_info),
+                    lineHeight = 1.45.em,
+                    style = TextStyle(fontSize = 14.sp)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showExternalFlashHelpDialog = false }
+                ) {
+                    Text(
+                        text = stringResource(R.string.got_it),
+                        color = AppTheme.colors.primaryAccent,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        )
+    }
+
 }
 
 @Composable

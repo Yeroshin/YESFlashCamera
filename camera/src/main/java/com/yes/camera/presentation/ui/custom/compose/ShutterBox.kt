@@ -1,19 +1,22 @@
 package com.yes.camera.presentation.ui.custom.compose
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.toSize
-import com.yes.shared.presentation.ui.theme.AppTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.Color
 
 @Composable
 fun ShutterBox(
@@ -22,68 +25,51 @@ fun ShutterBox(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit = {}
 ) {
-    val parentSize = remember { mutableStateOf(Size.Zero) }
-
-    val coroutineScope = rememberCoroutineScope()
-    var isShutterSnapping by remember { mutableStateOf(false) }
-    var isShutterOpen by remember { mutableStateOf(false) }
+    val shutterFraction = remember { Animatable(0f) }
 
     LaunchedEffect(isOpen) {
         if (isOpen) {
-            if (!isShutterSnapping) {
-                coroutineScope.launch {
-                    isShutterSnapping = true
-                    isShutterOpen = false
-                    delay(150)
-                    isShutterOpen = true
-                    delay(150)
-                    isShutterSnapping = false
-                    onToggle()
-                }
-            }
+            shutterFraction.snapTo(0f)
+            shutterFraction.animateTo(
+                targetValue = 0.5f,
+                animationSpec = tween(durationMillis = 150)
+            )
+            shutterFraction.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 150)
+            )
+            onToggle()
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .onGloballyPositioned { coordinates ->
-                parentSize.value = coordinates.size.toSize()
-            }
-    ) {
-        val heightPx = parentSize.value.height
-        if (heightPx > 0f) {
-            val density = LocalDensity.current
-            val heightDp = with(density) { heightPx.toDp() }
+    val bgColor = Color.Black
 
-            val panelHeight by animateDpAsState(
-                targetValue = if (isShutterOpen) AppTheme.dimens.none else heightDp / 2f,
-                animationSpec = tween(durationMillis = 100),
-            )
+    Box(modifier = modifier.fillMaxSize()) {
+        // 1. Нижний слой — контент (превью камеры)
+        content()
 
-            val bottomOffset by animateDpAsState(
-                targetValue = if (isShutterOpen) heightDp else heightDp / 2f,
-                animationSpec = tween(durationMillis = 100),
-            )
-
-            val bgColor = AppTheme.colors.background
-
+        // 2. Рисуем шторки только во время анимации
+        val fraction = shutterFraction.value
+        if (fraction > 0f) {
+            // Верхняя шторка
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(panelHeight)
+                    .fillMaxHeight(fraction)
                     .align(Alignment.TopStart)
                     .background(bgColor)
             )
 
+            // Нижняя шторка
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(panelHeight)
-                    .offset(y = bottomOffset)
-                    .align(Alignment.TopStart)
+                    .fillMaxHeight(fraction)
+                    .align(Alignment.BottomStart)
                     .background(bgColor)
             )
         }
     }
 }
+
+

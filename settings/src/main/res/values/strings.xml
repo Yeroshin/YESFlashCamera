@@ -49,6 +49,11 @@
     <string name="external_flash_desc">Enable external flash</string>
     <string name="external_flash">External flash</string>
     <string name="external_flash_power">Flash power: %1$d%%</string>
+    <string name="external_flash_mode_info">"How the external flash mode works:\n\n"
+                            "1. Press the shutter button once to enter standby mode. The camera will continuously monitor the brightness of the frame and automatically capture an image whenever an external flash (such as a speedlight, studio strobe, or even a lightning strike) is detected.\n\n"
+                            "2. The mode will continue to capture images with every flash until you press the shutter button again to stop it.\n\n"
+                            "3. Adjust the sensitivity slider: lower the value for faint or distant flashes, or increase it to prevent false triggers caused by ambient light."</string>
+    <string name="got_it">"Ok"</string>
 
     <string name="histogram_title">Histogram</string>
     <string name="histogram_desc">Show histogram</string>

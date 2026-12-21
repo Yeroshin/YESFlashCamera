@@ -51,7 +51,7 @@ class SetInputCharacteristicsUseCase(
 
         if (params.characteristics.isCaptureRequested) {
             try {
-                if (params.characteristics.externalFlash /*&& params.characteristics.isSubscribed*/) {
+                if (params.characteristics.externalFlash ) {
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] External Flash: Starting frame subscription...")
                     cameraRepository.setFrameProcessor(true)
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->

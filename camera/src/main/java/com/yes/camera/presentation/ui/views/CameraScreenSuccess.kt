@@ -192,7 +192,7 @@ fun CameraScreenSuccess(
 
     val isAutoForCategory = remember(characteristics.isAutoForSelectedCategory) { characteristics.isAutoForSelectedCategory }
     val currentPosition = remember(characteristics.currentCategoryPosition) { characteristics.currentCategoryPosition }
-
+    var triggerShutter by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize().background(AppTheme.colors.transparent)) {
         if (characteristics.externalFlash && !isSubscribed) {
             Box(
@@ -221,6 +221,21 @@ fun CameraScreenSuccess(
                     )
                 }
             }
+        }
+        ShutterBox(
+            isOpen = triggerShutter,
+            onToggle = { triggerShutter = false },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = if (characteristics.fullScreen || isLandscape) {
+                        AppTheme.dimens.none
+                    } else {
+                        AppTheme.dimens.shutterTopPadding
+                    }
+                )
+        ) {
+            // Превью камеры
         }
         characteristics.capturedBitmap?.let { bitmap ->
             var visible by remember(bitmap) { mutableStateOf(true) }
@@ -313,13 +328,7 @@ fun CameraScreenSuccess(
             }
         }
 
-        ShutterBox(
-            isOpen = shutterBoxIsOpen,
-            onToggle = { shutterBoxIsOpen = !shutterBoxIsOpen },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = if (characteristics.fullScreen || isLandscape) AppTheme.dimens.none else AppTheme.dimens.shutterTopPadding)
-        ) {}
+
 
         // Top category bar (near top of phone / camera cutout) rotates with topRotation
         UniversalRadioGroup(
@@ -495,6 +504,7 @@ fun CameraScreenSuccess(
                             isRecordEnabled = !isRecordEnabled
                             onStartVideoRecord(isRecordEnabled, isSubscribed)
                         } else {
+                            triggerShutter = true
                             onSingleCapture(isSubscribed)
                         }
                     }
