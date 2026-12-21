@@ -75,7 +75,7 @@ fun CameraScreenSuccess(
     onSetCharacteristic: (characteristics: CharacteristicsUI) -> Unit,
     onSelectCategory: (category: SettingsItem) -> Unit,
     onSwitchCamera: () -> Unit = {},
-    onThumbnailClick: (Bitmap) -> Unit = {},
+    onThumbnailClick: (Bitmap, String?) -> Unit = { _, _ -> },
     onClearCapturedBitmap: () -> Unit = {},
     isSubscribed: Boolean = false,
     onBillingClick: () -> Unit = {}
@@ -299,7 +299,7 @@ fun CameraScreenSuccess(
                             .clip(RoundedCornerShape(currentCornerRadius.dp))
                             .background(androidx.compose.ui.graphics.Color.Black)
                             .clickable {
-                                onThumbnailClick(bitmap)
+                                onThumbnailClick(bitmap, characteristics.filePath)
                             }
                     ) {
                         Image(

@@ -1,6 +1,7 @@
 package com.yes.camera.domain.usecase
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.repository.CameraRepository
@@ -55,14 +56,15 @@ class SetInputCharacteristicsUseCase(
                     cameraRepository.setFrameProcessor(true)
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
                         val processedPhoto = processPhotoData(photoData)
-                        emitPreviewBitmap(processedPhoto)
+                        var savedUri: Uri? = null
                         if (params.characteristics.isSubscribed){
-                            saveCapturedPhotoDirectly(
+                            savedUri = saveCapturedPhotoDirectly(
                                 photoData = processedPhoto,
                                 externalFlash = false,
                                 isSubscribed = params.characteristics.isSubscribed
                             )
                         }
+                        emitPreviewBitmap(processedPhoto, savedUri)
                     }
                 } else {
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 05. SetInputCharacteristicsUC: disabling frame processor & subscribing to photo flow...")
@@ -81,7 +83,7 @@ class SetInputCharacteristicsUseCase(
                     Log.d(LOG_TAG, "[+${processEnd - ucStartTime}ms (YUV->JPEG/location took ${processEnd - processStart}ms)] 08. SetInputCharacteristicsUC: processPhotoData completed")
 
                     val saveStart = System.currentTimeMillis()
-                    saveCapturedPhotoDirectly(
+                    val savedUri = saveCapturedPhotoDirectly(
                         photoData = processedPhoto,
                         externalFlash = false,
                         isSubscribed = params.characteristics.isSubscribed
@@ -90,7 +92,7 @@ class SetInputCharacteristicsUseCase(
                     Log.d(LOG_TAG, "[+${saveEnd - ucStartTime}ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!")
 
                     val previewStart = System.currentTimeMillis()
-                    emitPreviewBitmap(processedPhoto)
+                    emitPreviewBitmap(processedPhoto, savedUri)
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
 
                     cameraRepository.removeRenderTargets()
@@ -139,11 +141,11 @@ class SetInputCharacteristicsUseCase(
         return 128.0
     }
 
-    private fun emitPreviewBitmap(photoData: CapturedPhotoData) {
+    private fun emitPreviewBitmap(photoData: CapturedPhotoData, photoUri: Uri?) {
         val bytes = photoData.jpegBytes ?: return
         val bitmap = cameraRepository.processCapturedBitmap(bytes)
         if (bitmap != null) {
-            cameraRepository.setCapturedBitmap(bitmap)
+            cameraRepository.setCapturedBitmap(bitmap, photoUri?.toString())
         }
     }
 
@@ -162,15 +164,16 @@ class SetInputCharacteristicsUseCase(
         photoData: CapturedPhotoData,
         externalFlash: Boolean,
         isSubscribed: Boolean
-    ) {
+    ): Uri? {
         try {
             if (externalFlash && !isSubscribed) {
                 Log.d(LOG_TAG, "Skipping save: external flash requires active subscription.")
-                return
+                return null
             }
-            imageStorageRepository.saveCapturedPhoto(photoData)
+            return imageStorageRepository.saveCapturedPhoto(photoData)
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Error saving captured photo: ${e.message}", e)
+            return null
         }
     }
 

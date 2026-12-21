@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.net.Uri
+import android.provider.MediaStore
+import android.util.Log
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.foundation.background
@@ -385,8 +387,23 @@ fun CameraScreen(
                                 )
                             }
                         },
-                        onThumbnailClick = { bitmap ->
-                            cameraViewModel.setEvent(CameraContract.Event.OnShowCapturedPreview(bitmap))
+                        onThumbnailClick = { bitmap, savePath ->
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                if (!savePath.isNullOrEmpty() && savePath.startsWith("content://")) {
+                                    setDataAndType(Uri.parse(savePath), "vnd.android.cursor.dir/image")
+                                } else {
+                                    setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "vnd.android.cursor.dir/image")
+                                }
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try {
+                                context.startActivity(intent)
+                                cameraViewModel.setEvent(CameraContract.Event.OnClearCapturedBitmap)
+                            } catch (e: Exception) {
+                                Log.e("CameraScreen", "Failed to launch folder viewer: ${e.message}", e)
+                                cameraViewModel.setEvent(CameraContract.Event.OnShowCapturedPreview(bitmap))
+                            }
                         },
                         onClearCapturedBitmap = {
                             cameraViewModel.setEvent(CameraContract.Event.OnClearCapturedBitmap)

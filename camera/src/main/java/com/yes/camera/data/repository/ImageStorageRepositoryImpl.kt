@@ -26,7 +26,7 @@ class ImageStorageRepositoryImpl(
     private val cameraThreadManager: CameraThreadManager
 ) : ImageStorageRepository {
 
-    override suspend fun saveCapturedPhoto(photoData: CapturedPhotoData) {
+    override suspend fun saveCapturedPhoto(photoData: CapturedPhotoData): Uri? {
         val saveStart = System.currentTimeMillis()
         Log.d("TIMING_CAPTURE", "[T=$saveStart] 11. ImageStorageRepo: saveCapturedPhoto started")
         val savePath = photoData.savePath.ifEmpty { "/DCIM/Camera" }
@@ -49,6 +49,8 @@ class ImageStorageRepositoryImpl(
         val location = photoData.location
         val exifOrientation = photoData.exifOrientation
 
+        var savedUri: Uri? = null
+
         try {
             val rawBytes = photoData.rawBytes
             if (needRaw && rawBytes == null) {
@@ -63,7 +65,7 @@ class ImageStorageRepositoryImpl(
                 ImgFormat.JPEG -> {
                     if (jpegBytes != null) {
                         val writeStart = System.currentTimeMillis()
-                        saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
+                        savedUri = saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
                         val writeEnd = System.currentTimeMillis()
                         Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (JPEG write took ${writeEnd - writeStart}ms)] 13. ImageStorageRepo: saved JPEG bytes to disk!")
                     }
@@ -72,7 +74,7 @@ class ImageStorageRepositoryImpl(
                 ImgFormat.DNG -> {
                     if (rawBytes != null && capResult != null && cameraCharacteristics != null) {
                         val writeStart = System.currentTimeMillis()
-                        saveDngBytes(
+                        savedUri = saveDngBytes(
                             context,
                             cameraCharacteristics,
                             capResult,
@@ -92,13 +94,13 @@ class ImageStorageRepositoryImpl(
                 ImgFormat.JPEGDNG -> {
                     if (jpegBytes != null) {
                         val writeStart = System.currentTimeMillis()
-                        saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
+                        savedUri = saveBytes(context, jpegBytes, baseFileName, savePath, location, exifOrientation)
                         val writeEnd = System.currentTimeMillis()
                         Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (JPEG write took ${writeEnd - writeStart}ms)] 13a. ImageStorageRepo: saved JPEG bytes to disk!")
                     }
                     if (rawBytes != null && capResult != null && cameraCharacteristics != null) {
                         val writeStart = System.currentTimeMillis()
-                        saveDngBytes(
+                        val dngUri = saveDngBytes(
                             context,
                             cameraCharacteristics,
                             capResult,
@@ -110,15 +112,17 @@ class ImageStorageRepositoryImpl(
                             location,
                             exifOrientation
                         )
+                        if (savedUri == null) savedUri = dngUri
                         val writeEnd = System.currentTimeMillis()
                         Log.d("TIMING_CAPTURE", "[+${writeEnd - saveStart}ms (DNG write took ${writeEnd - writeStart}ms)] 13b. ImageStorageRepo: saved DNG bytes to disk!")
                     }
                 }
             }
-            Log.d("TIMING_CAPTURE", "[+${System.currentTimeMillis() - saveStart}ms] ImageStorageRepo: TOTAL saveCapturedPhoto completed for $baseFileName")
+            Log.d("TIMING_CAPTURE", "[+${System.currentTimeMillis() - saveStart}ms] ImageStorageRepo: TOTAL saveCapturedPhoto completed for $baseFileName (uri=$savedUri)")
         } catch (e: Exception) {
             Log.e("TIMING_CAPTURE", "Error saving captured frame: ${e.message}", e)
         }
+        return savedUri
     }
 
     override fun generateNextFileName(savePath: String): String {
@@ -211,7 +215,7 @@ class ImageStorageRepositoryImpl(
         savePath: String = "DCIM/FlashCamera",
         location: Location? = null,
         exifOrientation: Int? = null
-    ) {
+    ): Uri? {
         try {
             var targetUri: Uri? = null
             if (savePath.startsWith("content://")) {
@@ -262,8 +266,10 @@ class ImageStorageRepositoryImpl(
                     Log.e("ImageStorageRepo", "Failed to write EXIF metadata: ${e.message}")
                 }
             }
+            return targetUri
         } catch (e: Exception) {
             Log.e("ImageStorageRepo", "Save bytes error: ${e.message}")
+            return null
         }
     }
 
@@ -278,7 +284,7 @@ class ImageStorageRepositoryImpl(
         savePath: String = "DCIM/FlashCamera",
         location: Location? = null,
         exifOrientation: Int? = null
-    ) {
+    ): Uri? {
         try {
             val dngCreator = DngCreator(cameraCharacteristics, captureResult)
             if (location != null) {
@@ -301,7 +307,7 @@ class ImageStorageRepositoryImpl(
                                 ?.use { outputStream ->
                                     dngCreator.writeByteBuffer(outputStream, size, byteBuffer, 0L)
                                 }
-                            return
+                            return newFile.uri
                         }
                     }
                 } catch (e: Exception) {
@@ -314,14 +320,16 @@ class ImageStorageRepositoryImpl(
                 put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng")
                 put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
             }
-            context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                        dngCreator.writeByteBuffer(outputStream, size, byteBuffer, 0L)
-                    }
+            val targetUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            targetUri?.let { uri ->
+                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                    dngCreator.writeByteBuffer(outputStream, size, byteBuffer, 0L)
                 }
+            }
+            return targetUri
         } catch (e: Exception) {
             Log.e("ImageStorageRepo", "Save DNG bytes error: ${e.message}")
+            return null
         }
     }
 

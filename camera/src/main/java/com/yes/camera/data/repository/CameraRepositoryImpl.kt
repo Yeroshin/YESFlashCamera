@@ -103,7 +103,7 @@ class CameraRepositoryImpl(
     override fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData> = _capturedPhotoFlow.asSharedFlow()
 
     override fun clearCapturedBitmap() {
-        _characteristicsFlow.update { it?.copy(capturedBitmap = null, isCaptureRequested = false) }
+        _characteristicsFlow.update { it?.copy(capturedBitmap = null, latestPhotoUri = null, isCaptureRequested = false) }
         if (::lastCharacteristics.isInitialized) {
             lastCharacteristics = lastCharacteristics.copy(isCaptureRequested = false)
         }
@@ -117,10 +117,11 @@ class CameraRepositoryImpl(
         lastRawHeight = 0
     }
 
-    override fun setCapturedBitmap(bitmap: Bitmap?) {
+    override fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String?) {
         _characteristicsFlow.update {
             it?.copy(
-                capturedBitmap = bitmap
+                capturedBitmap = bitmap,
+                latestPhotoUri = photoUri
             )
         }
     }

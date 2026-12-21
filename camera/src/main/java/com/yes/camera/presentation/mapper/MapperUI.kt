@@ -186,6 +186,8 @@ class MapperUI(
             } ?: Offset(0.5f, 0.5f),
             isFocused = characteristics.isFocused,
             capturedBitmap = characteristics.capturedBitmap,
+            latestPhotoUri = characteristics.latestPhotoUri,
+            filePath = characteristics.filePath,
             isCaptureRequested = characteristics.isCaptureRequested,
 
             isShutterAuto = characteristics.shutterValue == null,
@@ -324,6 +326,8 @@ class MapperUI(
             histogramData = hardwareMapped.histogramData,
             isFocused = hardwareMapped.isFocused,
             capturedBitmap = reality.capturedBitmap,
+            latestPhotoUri = reality.latestPhotoUri,
+            filePath = reality.filePath,
             isCaptureRequested = intent.isCaptureRequested || reality.isCaptureRequested,
 
             characteristicsItems = hardwareMapped.characteristicsItems
@@ -396,8 +400,10 @@ class MapperUI(
             ),
             isFocused = characteristics.isFocused,
             capturedBitmap = characteristics.capturedBitmap,
+            latestPhotoUri = characteristics.latestPhotoUri,
             isCaptureRequested = characteristics.isCaptureRequested,
             imgFormat = imgFormat,
+            filePath = characteristics.filePath,
             gridEnabled = characteristics.gridEnabled,
             saveLocation = characteristics.saveLocation,
             externalFlash = characteristics.externalFlash,
