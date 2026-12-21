@@ -1,5 +1,11 @@
 package com.yes.camera.presentation.ui.custom.compose
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -13,14 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yes.shared.presentation.ui.theme.AppTheme
 
@@ -33,10 +39,16 @@ fun RecordButton(
 ) {
     val bgBlack = AppTheme.colors.background
     val btnBg = AppTheme.colors.textPrimary
-    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     // 1. Отслеживаем состояние нажатия пальцем
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            context.vibrateClick()
+        }
+    }
 
     // 2. Пружинная анимация масштаба (как в iOS)
     val scale by animateFloatAsState(
@@ -56,8 +68,6 @@ fun RecordButton(
                 scaleY = scale
             },
         onClick = {
-            // 2. Вызываем короткий щелчок при срабатывании нажатия
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
         interactionSource = interactionSource,
@@ -77,6 +87,36 @@ fun RecordButton(
                 radius = radiusInner,
                 center = center
             )
+        }
+    }
+}
+
+fun Context.vibrateClick(durationMs: Long = 50L) {
+    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    } ?: return
+
+    runCatching {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                val effect = VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_TOUCH)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            }
+            else -> {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(durationMs)
+            }
         }
     }
 }

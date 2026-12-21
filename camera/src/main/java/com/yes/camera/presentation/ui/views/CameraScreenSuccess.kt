@@ -247,7 +247,7 @@ fun CameraScreenSuccess(
                 delay(50)
                 animationStarted = true
 
-                delay(5000) // 5 seconds display
+                delay(15000) // 5 seconds display
                 visible = false
                 delay(300) // fade out duration
                 onClearCapturedBitmap()

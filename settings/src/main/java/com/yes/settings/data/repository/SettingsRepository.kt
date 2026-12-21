@@ -58,7 +58,7 @@ class SettingsRepository(
     }
 
     fun subscribeExternalFlashPower(): Flow<Int?> {
-        return settingsDataSource.subscribe(PreferencesKeys.EXTERNAL_FLASH_POWER, 100)
+        return settingsDataSource.subscribe(PreferencesKeys.EXTERNAL_FLASH_POWER, 24)
     }
 
     suspend fun setExternalFlashPower(power: Int?) {
@@ -263,7 +263,7 @@ class SettingsRepository(
     }
 
     fun subscribeFullscreen(): Flow<Boolean?> {
-        return settingsDataSource.subscribe(FULLSCREEN, null)
+        return settingsDataSource.subscribe(FULLSCREEN, false)
     }
 
     suspend fun setResolutionValue(dimension: Dimensions?) {

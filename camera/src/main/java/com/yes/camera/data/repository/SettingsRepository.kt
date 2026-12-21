@@ -68,11 +68,11 @@ class SettingsRepository(
     }
 
     fun subscribeExternalFlashPower(): Flow<Int?> {
-        return settingsDataSource.subscribe(PreferencesKeys.EXTERNAL_FLASH_POWER, 100)
+        return settingsDataSource.subscribe(PreferencesKeys.EXTERNAL_FLASH_POWER, 24)
     }
 
     suspend fun getExternalFlashPower(): Int? {
-        return settingsDataSource.subscribe(PreferencesKeys.EXTERNAL_FLASH_POWER, 100).first()
+        return settingsDataSource.subscribe(PreferencesKeys.EXTERNAL_FLASH_POWER, 24).first()
     }
 
     suspend fun setExternalFlashPower(power: Int) {
@@ -179,7 +179,7 @@ class SettingsRepository(
             gridEnabled = getGridEnabled() == true,
             saveLocation = getSaveLocation() == true,
             externalFlash = getExternalFlash() == true,
-            externalFlashPower = getExternalFlashPower() ?: 100,
+            externalFlashPower = getExternalFlashPower() ?: 24,
             histogramEnabled = getHistogramEnabled() == true,
             filePath = getFilePath() ?: run {
                 throw IllegalArgumentException("Filepath must not be null")
@@ -225,14 +225,14 @@ class SettingsRepository(
 
             Characteristics(
                 backCamera = backCamera ?: true,
-                fullscreen = fullscreen ?: true,
+                fullscreen = fullscreen ?: false,
                 resolution = resolution ?: Dimensions(0, 0),
                 imgFormat = imgFormat ?: ImgFormat.JPEG,
                 supportsRaw = supportsRaw == true,
                 gridEnabled = gridEnabled ?: true,
                 saveLocation = saveLocation == true,
                 externalFlash = externalFlash == true,
-                externalFlashPower = externalFlashPower ?: 100,
+                externalFlashPower = externalFlashPower ?: 24,
                 histogramEnabled = histogramEnabled ?: true,
                 isoValue = isoValue,
                 shutterValue = shutterValue,

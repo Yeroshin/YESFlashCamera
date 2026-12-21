@@ -40,7 +40,7 @@ class MapperUI {
                     if (mp > 0) "$mp MP (${it.width}x${it.height})" else "${it.width}x${it.height}"
                 } ?: run { emptyList() }
             ),
-            fullScreen = settings.fullScreen ?: run { true },
+            fullScreen = settings.fullScreen ?: run { false },
             imgFormatValue = formatVal,
             imgFormatItems = ImmutableCollection(formatList),
             availableStorageText = storageInfo?.let { "${it.availableFormatted} available" } ?: "142 GB available",

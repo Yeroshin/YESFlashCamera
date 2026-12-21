@@ -166,7 +166,7 @@ class MapperUI(
             wbPosition = wbPosition,
             focusValue = displayFocus?.toString() ?: "",
             focusPosition = focusPosition,
-            fullScreen = characteristics.fullscreen ?: true,
+            fullScreen = characteristics.fullscreen ?: false,
             resolution = "${characteristics.resolution.width}x${characteristics.resolution.height}",
             aspectRatio = characteristics.resolution,
             imgFormat = when (characteristics.imgFormat) {
