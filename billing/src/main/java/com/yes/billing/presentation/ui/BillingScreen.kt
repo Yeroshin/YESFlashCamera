@@ -3,6 +3,7 @@ package com.yes.billing.presentation.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,18 @@ fun BillingScreen(
     billingViewModel: BillingViewModel,
     onBackClick: () -> Unit
 ) {
+    LaunchedEffect(Unit) {
+        billingViewModel.setEvent(
+            BillingContract.Event.OnQueryProducts(
+                listOf(
+                    "yes_flash_sub_monthly",
+                    "yes_flash_sub_yearly",
+                    "yes_flash_lifetime"
+                )
+            )
+        )
+    }
+
     val viewState = billingViewModel.uiState.collectAsState()
     when (val state = viewState.value.billingState) {
         is BillingContract.BillingState.Success -> {
@@ -30,6 +43,17 @@ fun BillingScreen(
                 onBackClick = onBackClick,
                 onSubscribe = { activity, productId ->
                     billingViewModel.setEvent(BillingContract.Event.OnSubscribe(activity, productId))
+                },
+                onRefresh = {
+                    billingViewModel.setEvent(
+                        BillingContract.Event.OnQueryProducts(
+                            listOf(
+                                "yes_flash_sub_monthly",
+                                "yes_flash_sub_yearly",
+                                "yes_flash_lifetime"
+                            )
+                        )
+                    )
                 }
             )
         }

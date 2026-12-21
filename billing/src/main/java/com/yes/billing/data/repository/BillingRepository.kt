@@ -18,6 +18,7 @@ import com.yes.billing.domain.model.SubscriptionStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -42,6 +43,7 @@ class BillingRepository(
     val purchaseEvents: SharedFlow<Boolean> = _purchaseEvents.asSharedFlow()
 
     private var cachedProductDetails: List<ProductDetails> = emptyList()
+    private var lastRequestedProductIds: List<String> = emptyList()
 
     private val billingClient = BillingClient.newBuilder(context)
         .setListener(this)
@@ -60,22 +62,35 @@ class BillingRepository(
     fun startConnection() {
         if (billingClient.isReady) {
             queryActiveSubscriptions()
+            if (lastRequestedProductIds.isNotEmpty()) {
+                queryProductDetails(lastRequestedProductIds)
+            }
             return
         }
         billingClient.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(billingResult: BillingResult) {
                 if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                     queryActiveSubscriptions()
+                    if (lastRequestedProductIds.isNotEmpty()) {
+                        queryProductDetails(lastRequestedProductIds)
+                    }
                 }
             }
 
             override fun onBillingServiceDisconnected() {
-                // Retry connection or handle disconnect
+                scope.launch {
+                    delay(3000)
+                    startConnection()
+                }
             }
         })
     }
 
     fun queryActiveSubscriptions() {
+        if (!billingClient.isReady) {
+            startConnection()
+            return
+        }
         val paramsSubs = QueryPurchasesParams.newBuilder()
             .setProductType(BillingClient.ProductType.SUBS)
             .build()
@@ -99,6 +114,13 @@ class BillingRepository(
     }
 
     fun queryProductDetails(productIds: List<String>) {
+        if (productIds.isNotEmpty()) {
+            lastRequestedProductIds = productIds
+        }
+        if (!billingClient.isReady) {
+            startConnection()
+            return
+        }
         val subsIds = productIds.filter { !it.contains("lifetime") }
         val inAppIds = productIds.filter { it.contains("lifetime") }
 

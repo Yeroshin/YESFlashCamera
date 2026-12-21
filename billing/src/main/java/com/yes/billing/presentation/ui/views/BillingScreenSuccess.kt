@@ -31,7 +31,8 @@ import com.yes.shared.presentation.ui.theme.AppTheme
 fun BillingScreenSuccess(
     billingUI: BillingUI,
     onBackClick: () -> Unit,
-    onSubscribe: (Activity, String) -> Unit
+    onSubscribe: (Activity, String) -> Unit,
+    onRefresh: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -137,17 +138,25 @@ fun BillingScreenSuccess(
                         colors = CardDefaults.cardColors(containerColor = AppTheme.colors.surface),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Box(
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(24.dp)
                         ) {
                             Text(
                                 text = "Тарифы временно недоступны.\nПроверьте подключение к интернету и Google Play.",
                                 style = TextStyle(fontSize = 14.sp, color = AppTheme.colors.textSecondary),
                                 textAlign = TextAlign.Center
                             )
+                            Button(
+                                onClick = onRefresh,
+                                colors = ButtonDefaults.buttonColors(containerColor = AppTheme.colors.primaryAccent),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Повторить попытку", color = AppTheme.colors.background, style = TextStyle(fontWeight = FontWeight.Bold))
+                            }
                         }
                     }
                 }
