@@ -211,4 +211,55 @@ class CameraMapper {
         }
         return nv21
     }
+
+    fun rawFrameToFastPreviewJpeg(rawFrame: ExternalFlashFrameProcessor.RawFrame): ByteArray {
+        val sample = 4
+        val width = rawFrame.width / sample
+        val height = rawFrame.height / sample
+        val ySize = width * height
+        val uvSize = width * height / 2
+        val nv21 = ByteArray(ySize + uvSize)
+
+        val yPlane = rawFrame.planes[0]
+        val uPlane = rawFrame.planes[1]
+        val vPlane = rawFrame.planes[2]
+
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+
+        var pos = 0
+        for (row in 0 until height) {
+            val srcRow = row * sample
+            val rowOffset = srcRow * yRowStride
+            for (col in 0 until width) {
+                val srcCol = col * sample
+                val index = rowOffset + srcCol * yPixelStride
+                nv21[pos++] = yPlane.bytes[index]
+            }
+        }
+
+        val chromaHeight = height / 2
+        val chromaWidth = width / 2
+        val vRowStride = vPlane.rowStride
+        val uRowStride = uPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+        val uPixelStride = uPlane.pixelStride
+
+        for (row in 0 until chromaHeight) {
+            val srcRow = row * sample
+            val vRowStart = srcRow * vRowStride
+            val uRowStart = srcRow * uRowStride
+            for (col in 0 until chromaWidth) {
+                val srcCol = col * sample
+                nv21[pos++] = vPlane.bytes[vRowStart + srcCol * vPixelStride]
+                nv21[pos++] = uPlane.bytes[uRowStart + srcCol * uPixelStride]
+            }
+        }
+
+        val yuvImage = YuvImage(nv21, ImageFormat.NV21, width, height, null)
+        return ByteArrayOutputStream().use { out ->
+            yuvImage.compressToJpeg(Rect(0, 0, width, height), 70, out)
+            out.toByteArray()
+        }
+    }
 }

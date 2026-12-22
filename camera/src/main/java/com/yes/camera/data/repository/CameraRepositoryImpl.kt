@@ -80,7 +80,6 @@ class CameraRepositoryImpl(
     internal var persistentBuilder: CaptureRequest.Builder? = null
 
     private lateinit var previewSurface: Surface
-    private lateinit var histogramSurface: Surface
     private lateinit var captureSurfaceYUV: Surface
     private lateinit var captureSurfaceRaw: Surface
 
@@ -132,32 +131,13 @@ class CameraRepositoryImpl(
 
     override fun subscribeHistogramBuffer(): Flow<ByteArray> = _histogramBufferFlow
 
-    private lateinit var imageReaderHistogram: ImageReader
+    private val histogramFrameProcessor = HistogramFrameProcessor { buffer ->
+        _histogramBufferFlow.tryEmit(buffer)
+    }
+
     private lateinit var imageReaderYUV: ImageReader
     private lateinit var imageReaderRaw: ImageReader
     private lateinit var filePath: String
-
-    private val listenerHistogram = ImageReader.OnImageAvailableListener { reader ->
-        val image = reader.acquireLatestImage() ?: return@OnImageAvailableListener
-        val plane = image.planes[0]
-        val buffer = plane.buffer
-        val rowStride = plane.rowStride
-        val srcW = image.width
-        val srcH = image.height
-
-        for (y in 0 until 240) {
-            val srcY = (y * srcH) / 240
-            val srcRowOffset = srcY * rowStride
-            val targetRowOffset = y * 320
-            for (x in 0 until 320) {
-                histogramDataBuffer[targetRowOffset + x] =
-                    buffer.get(srcRowOffset + (x * srcW / 320))
-            }
-        }
-        _histogramBufferFlow.tryEmit(histogramDataBuffer)
-
-        image.close()
-    }
 
     private fun calculateMeanLuminance(dataBuffer: ByteArray): Double {
         var sum = 0L
@@ -324,10 +304,14 @@ class CameraRepositoryImpl(
        val yuvDone = System.currentTimeMillis()
        Log.d("TIMING_CAPTURE", "[T=$yuvDone] CameraRepo.mapRawFrame: extractYuvBytes took ${yuvDone - mapStart}ms")
 
-       val jpegQuality = if (isSubscribed) 95 else 70
-       lastJpegBytes = cameraMapper.rawFrameToJpegBytes(rawFrame, quality = jpegQuality)
+       val jpegStart = System.currentTimeMillis()
+       lastJpegBytes = if (isSubscribed) {
+           cameraMapper.rawFrameToJpegBytes(rawFrame, quality = 95)
+       } else {
+           cameraMapper.rawFrameToFastPreviewJpeg(rawFrame)
+       }
        val jpegDone = System.currentTimeMillis()
-       Log.d("TIMING_CAPTURE", "[T=$jpegDone] CameraRepo.mapRawFrame: rawFrameToJpegBytes took ${jpegDone - yuvDone}ms (quality=$jpegQuality)")
+       Log.d("TIMING_CAPTURE", "[T=$jpegDone] CameraRepo.mapRawFrame: JPEG generation took ${jpegDone - jpegStart}ms (isSubscribed=$isSubscribed)")
 
        val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
        val imageFormat = characteristics.imgFormat
@@ -360,6 +344,8 @@ class CameraRepositoryImpl(
         val yuvAcquireStart = System.currentTimeMillis()
         reader.acquireLatestImage()?.use { image ->
             try {
+                histogramFrameProcessor.process(image)
+
                 if (appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true) {
                     Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06. CameraRepo: listenerYUV acquired YUV image (${image.width}x${image.height}) from hardware!")
                 }
@@ -514,12 +500,6 @@ class CameraRepositoryImpl(
             } catch (_: Exception) {
             }
         }
-        if (::imageReaderHistogram.isInitialized) {
-            try {
-                imageReaderHistogram.close()
-            } catch (_: Exception) {
-            }
-        }
         if (::imageReaderYUV.isInitialized) {
             try {
                 imageReaderYUV.close()
@@ -580,12 +560,6 @@ class CameraRepositoryImpl(
 
         glSurfaceTexture.setDefaultBufferSize(width, height)
         previewSurface = Surface(glSurfaceTexture)
-        imageReaderHistogram = ImageReader.newInstance(
-            320,
-            240,
-            ImageFormat.YUV_420_888, 3
-        ).apply { setOnImageAvailableListener(listenerHistogram, cameraThreadManager.handler) }
-        histogramSurface = imageReaderHistogram.surface
 
         imageReaderYUV = ImageReader.newInstance(
             width,
@@ -614,7 +588,7 @@ class CameraRepositoryImpl(
         val supportsRaw =
             capabilities?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) == true
 
-        val surfaces = mutableListOf(previewSurface, histogramSurface, captureSurfaceYUV)
+        val surfaces = mutableListOf(previewSurface, captureSurfaceYUV)
         if (supportsRaw) {
             surfaces.add(captureSurfaceRaw)
         }
@@ -630,8 +604,6 @@ class CameraRepositoryImpl(
                     persistentBuilder =
                         cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                             addTarget(previewSurface)
-                            addTarget(histogramSurface)
-                          //  addTarget(captureSurfaceYUV)
                             if (supportsRaw) {
                                 addTarget(captureSurfaceRaw)
                             }
