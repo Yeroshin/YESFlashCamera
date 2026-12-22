@@ -25,6 +25,7 @@ class SetInputCharacteristicsUseCase(
     private val settingsRepository: SettingsRepository,
     private val imageStorageRepository: ImageStorageRepository,
     private val locationRepository: LocationRepository,
+    private val externalFlashFrameProcessor: ExternalFlashFrameProcessor<CapturedPhotoData?>,
     private val cameraMapper: CameraMapper = CameraMapper()
 ) : UseCase<SetInputCharacteristicsUseCase.Params, Unit>(dispatcher) {
 
@@ -53,7 +54,7 @@ class SetInputCharacteristicsUseCase(
             try {
                 if (params.characteristics.externalFlash ) {
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] External Flash: Starting frame subscription...")
-                    cameraRepository.setFrameProcessor(true)
+                    cameraRepository.setFrameProcessor(externalFlashFrameProcessor)
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
                         val processedPhoto = processPhotoData(photoData)
                         var savedUri: Uri? = null
@@ -68,14 +69,14 @@ class SetInputCharacteristicsUseCase(
                     }
                 } else {
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 05. SetInputCharacteristicsUC: disabling frame processor & subscribing to photo flow...")
-                    cameraRepository.setFrameProcessor(false)
+                    cameraRepository.setFrameProcessor(null)
                     val subWaitStart = System.currentTimeMillis()
                     val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
                     val subWaitEnd = System.currentTimeMillis()
                     Log.d(LOG_TAG, "[+${subWaitEnd - ucStartTime}ms (wait for frame took ${subWaitEnd - subWaitStart}ms)] 07. SetInputCharacteristicsUC: photoData received from flow!")
 
                     // Immediately remove capture surfaces from repeating request so hardware reverts to preview-only
-                    cameraRepository.removeRenderTargets()
+                   // cameraRepository.removeRenderTargets()
 
                     val processStart = System.currentTimeMillis()
                     val processedPhoto = processPhotoData(photoData)
@@ -95,7 +96,7 @@ class SetInputCharacteristicsUseCase(
                     emitPreviewBitmap(processedPhoto, savedUri)
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
 
-                    cameraRepository.removeRenderTargets()
+                   // cameraRepository.removeRenderTargets()
                 }
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Error in capture flow subscription: ${e.message}", e)

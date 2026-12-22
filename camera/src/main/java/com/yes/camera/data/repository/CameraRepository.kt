@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface CameraRepository {
-    fun setFrameProcessor(enabled: Boolean)
+    fun setFrameProcessor(processor: ExternalFlashFrameProcessor<CapturedPhotoData?>?)
+    suspend fun mapRawFrame(rawFrame: ExternalFlashFrameProcessor.RawFrame): CapturedPhotoData?
     fun subscribeCameraSettings(): StateFlow<Characteristics?>
     fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData>
     fun clearCapturedBitmap()

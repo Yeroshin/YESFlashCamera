@@ -56,6 +56,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Duration.Companion.milliseconds
 
 enum class LayoutOrientation {
     PORTRAIT, LANDSCAPE_LEFT, LANDSCAPE_RIGHT, REVERSE_PORTRAIT
@@ -244,12 +245,12 @@ fun CameraScreenSuccess(
             LaunchedEffect(bitmap) {
                 animationStarted = false
                 visible = true
-                delay(50)
+                delay(50.milliseconds)
                 animationStarted = true
 
-                delay(15000) // 5 seconds display
+                delay(15000.milliseconds) // 5 seconds display
                 visible = false
-                delay(300) // fade out duration
+                delay(300.milliseconds) // fade out duration
                 onClearCapturedBitmap()
             }
 

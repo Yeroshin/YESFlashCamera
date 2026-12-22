@@ -294,61 +294,57 @@ class CameraRepositoryImpl(
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var flashProcessor: ExternalFlashFrameProcessor<CapturedPhotoData?>? = null
     private var flashCollectorJob: Job? = null
-   override fun setFrameProcessor(enabled: Boolean){
+   override fun setFrameProcessor(processor: ExternalFlashFrameProcessor<CapturedPhotoData?>?) {
+       flashCollectorJob?.cancel()
+       flashProcessor?.reset()
 
-        flashCollectorJob?.cancel()
-        flashProcessor?.reset()
+       flashProcessor = processor
 
-        if (!enabled) {
-            flashProcessor = null
-            return
-        }
-
-        val processor = ExternalFlashFrameProcessor(repositoryScope) { rawFrame ->
-            // Тяжелый маппинг выполняется в Dispatchers.Default, когда image уже закрыт!
-            lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
-            lastJpegBytes = cameraMapper.rawFrameToJpegBytes(rawFrame)
-
-            val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?:  return@ExternalFlashFrameProcessor null
-            val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
-            val imageFormat = characteristics.imgFormat
-            val saveLocation = characteristics.saveLocation
-            val location: Location? = null
-            val jpegOrientation = computeJpegOrientation()
-            val exifOrientation = degreesToExifOrientation(jpegOrientation)
-
-            val width = if (lastRawWidth > 0) lastRawWidth else lastYuvWidth
-            val height = if (lastRawHeight > 0) lastRawHeight else lastYuvHeight
-
-             CapturedPhotoData(
-                jpegBytes = lastJpegBytes,
-                yuvBytes = lastYuvBytes,
-                rawBytes = lastRawBytes,
-                rawWidth = width,
-                rawHeight = height,
-                captureResult = lastCaptureResult,
-                cameraCharacteristics = if (::cameraCharacteristics.isInitialized) cameraCharacteristics else null,
-                savePath = savePath,
-                imageFormat = imageFormat,
-                saveLocation = saveLocation,
-                location = location,
-                jpegOrientation = jpegOrientation,
-                exifOrientation = exifOrientation,
-                isSubscribed = characteristics.isSubscribed
-            )
-        }
-
-        flashProcessor = processor
-
-        // Перенаправляем пойманные пиковые кадры в основной поток репозитория
-       flashCollectorJob = repositoryScope.launch {
-           processor.detectedFrames
-               .filterNotNull()
-               .collect { peakPhotoData ->
-                   _capturedPhotoFlow.emit(peakPhotoData)
-               }
+       if (processor != null) {
+           flashCollectorJob = repositoryScope.launch {
+               processor.detectedFrames
+                   .filterNotNull()
+                   .collect { peakPhotoData ->
+                       _capturedPhotoFlow.emit(peakPhotoData)
+                   }
+           }
+       } else {
+           flashCollectorJob = null
        }
-    }
+   }
+
+   override suspend fun mapRawFrame(rawFrame: ExternalFlashFrameProcessor.RawFrame): CapturedPhotoData? {
+       lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
+       lastJpegBytes = cameraMapper.rawFrameToJpegBytes(rawFrame)
+
+       val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return null
+       val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
+       val imageFormat = characteristics.imgFormat
+       val saveLocation = characteristics.saveLocation
+       val location: Location? = null
+       val jpegOrientation = computeJpegOrientation()
+       val exifOrientation = degreesToExifOrientation(jpegOrientation)
+
+       val width = if (lastRawWidth > 0) lastRawWidth else lastYuvWidth
+       val height = if (lastRawHeight > 0) lastRawHeight else lastYuvHeight
+
+       return CapturedPhotoData(
+           jpegBytes = lastJpegBytes,
+           yuvBytes = lastYuvBytes,
+           rawBytes = lastRawBytes,
+           rawWidth = width,
+           rawHeight = height,
+           captureResult = lastCaptureResult,
+           cameraCharacteristics = if (::cameraCharacteristics.isInitialized) cameraCharacteristics else null,
+           savePath = savePath,
+           imageFormat = imageFormat,
+           saveLocation = saveLocation,
+           location = location,
+           jpegOrientation = jpegOrientation,
+           exifOrientation = exifOrientation,
+           isSubscribed = characteristics.isSubscribed
+       )
+   }
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         val yuvAcquireStart = System.currentTimeMillis()
         reader.acquireLatestImage()?.use { image ->
@@ -730,12 +726,12 @@ class CameraRepositoryImpl(
                     isSubscribed = characteristics.isSubscribed || (current?.isSubscribed == true)
                 )
             }
-
+            persistentBuilder?.addTarget(captureSurfaceYUV)
             if (characteristics.isCaptureRequested) {
                 Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02c. CameraRepo: processPreviewCaptureRequest setRepeatingRequest WITH capture targets (format=${characteristics.imgFormat})")
                 when (characteristics.imgFormat) {
                     ImgFormat.JPEG -> {
-                        persistentBuilder?.addTarget(captureSurfaceYUV)
+                     //   persistentBuilder?.addTarget(captureSurfaceYUV)
                     }
                     ImgFormat.DNG -> {
                         persistentBuilder?.addTarget(captureSurfaceRaw)
@@ -748,7 +744,7 @@ class CameraRepositoryImpl(
                     }
                 }
             } else {
-                persistentBuilder?.removeTarget(captureSurfaceYUV)
+               // persistentBuilder?.removeTarget(captureSurfaceYUV)
                 persistentBuilder?.removeTarget(captureSurfaceRaw)
             }
 
@@ -1189,145 +1185,6 @@ class CameraRepositoryImpl(
 
     private var lastCapturedBitmap: Bitmap? = null
 
-}
-
-
-
-/**
- * Самодостаточный обработчик кадров для детекции внешней вспышки.
- * - Не тормозит поток камеры (мгновенно отпускает Image).
- * - Выполняет тяжелый маппинг асинхронно только для пиковых кадров.
- * - Эмитит готовый результат T в [detectedFrames] после завершения импульса вспышки.
- */
-class ExternalFlashFrameProcessor<T>(
-    private val scope: CoroutineScope,
-    private val mapAsync: suspend (RawFrame) -> T
-) {
-    /**
-     * Безопасный слепок сырых плоскостей кадра, не зависящий от жизненного цикла android.media.Image.
-     */
-    class RawFrame(
-        val width: Int,
-        val height: Int,
-        val planes: List<Plane>
-    ) {
-        class Plane(
-            val bytes: ByteArray,
-            val rowStride: Int,
-            val pixelStride: Int
-        )
-    }
-
-    private val _detectedFrames = MutableSharedFlow<T>(
-        replay = 0,
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
-    val detectedFrames: Flow<T> = _detectedFrames.asSharedFlow()
-
-    private var baseLuma: Float = 0f
-    private var peakLuma: Float = 0f
-    private var pendingPeakJob: Deferred<T>? = null
-
-    /**
-     * Подставляется внутрь ImageReader.OnImageAvailableListener внутри блока .use { image -> ... }.
-     */
-    fun process(image: Image, threshold: Float) {
-        val currentLuma = calculateFastLuma(image)
-
-        if (baseLuma == 0f) {
-            baseLuma = currentLuma
-            return
-        }
-
-        val currentJob = pendingPeakJob
-
-        if (currentJob == null) {
-            // Ожидаем вспышку
-            if (currentLuma > baseLuma + threshold) {
-                capturePeakAsync(image, currentLuma)
-            } else {
-                baseLuma = currentLuma
-            }
-        } else {
-            // Вспышка уже поймана: ищем абсолютный пик или ждем спада
-            when {
-                currentLuma >= peakLuma -> {
-                    currentJob.cancel()
-                    capturePeakAsync(image, currentLuma)
-                }
-                currentLuma < baseLuma + threshold -> {
-                    // Импульс завершен — сбрасываем состояние и эмитим готовый кадр
-                    pendingPeakJob = null
-                    peakLuma = 0f
-                    baseLuma = currentLuma
-
-                    scope.launch {
-                        runCatching { currentJob.await() }
-                            .onSuccess { result -> _detectedFrames.emit(result) }
-                    }
-                }
-            }
-        }
-    }
-
-    fun reset() {
-        pendingPeakJob?.cancel()
-        pendingPeakJob = null
-        baseLuma = 0f
-        peakLuma = 0f
-    }
-
-    private fun capturePeakAsync(image: Image, luma: Float) {
-        val snapshot = createSnapshot(image)
-        peakLuma = luma
-        pendingPeakJob = scope.async(Dispatchers.Default) {
-            mapAsync(snapshot)
-        }
-    }
-
-    private fun createSnapshot(image: Image): RawFrame {
-        val planes = image.planes.map { plane ->
-            val buffer = plane.buffer.duplicate().apply { rewind() }
-            val bytes = ByteArray(buffer.remaining())
-            buffer.get(bytes)
-            RawFrame.Plane(
-                bytes = bytes,
-                rowStride = plane.rowStride,
-                pixelStride = plane.pixelStride
-            )
-        }
-        return RawFrame(
-            width = image.width,
-            height = image.height,
-            planes = planes
-        )
-    }
-
-    private fun calculateFastLuma(image: Image, step: Int = 8): Float {
-        val yPlane = image.planes[0]
-        val buffer = yPlane.buffer
-        val rowStride = yPlane.rowStride
-        val pixelStride = yPlane.pixelStride
-        val width = image.width
-        val height = image.height
-        val limit = buffer.limit()
-
-        var sum = 0L
-        var count = 0
-
-        for (y in 0 until height step step) {
-            val rowOffset = y * rowStride
-            for (x in 0 until width step step) {
-                val index = rowOffset + x * pixelStride
-                if (index < limit) {
-                    sum += (buffer.get(index).toInt() and 0xFF)
-                    count++
-                }
-            }
-        }
-        return if (count > 0) sum.toFloat() / count else 0f
-    }
 }
 
 object AutoExposure {
