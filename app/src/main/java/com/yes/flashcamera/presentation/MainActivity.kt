@@ -95,16 +95,16 @@ class MainActivity : ComponentActivity() {
                 NavHost(navController = navController, startDestination = "Camera") {
                     composable("Camera",
                         enterTransition = {
-                            scaleIn(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeIn(tween(300))
+                            fadeIn(animationSpec = tween(300))
                         },
                         exitTransition = {
-                            scaleOut(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeOut(tween(300))
+                            fadeOut(animationSpec = tween(300))
                         },
                         popEnterTransition = {
-                            scaleIn(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeIn(tween(300))
+                            fadeIn(animationSpec = tween(300))
                         },
                         popExitTransition = {
-                            scaleOut(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeOut(tween(300))
+                            fadeOut(animationSpec = tween(300))
                         }
 
                     ) {
@@ -121,16 +121,16 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("Settings",
                         enterTransition = {
-                            scaleIn(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeIn(tween(300))
+                            fadeIn(animationSpec = tween(300))
                         },
                         exitTransition = {
-                            scaleOut(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeOut(tween(300))
+                            fadeOut(animationSpec = tween(300))
                         },
                         popEnterTransition = {
-                            scaleIn(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeIn(tween(300))
+                            fadeIn(animationSpec = tween(300))
                         },
                         popExitTransition = {
-                            scaleOut(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeOut(tween(300))
+                            fadeOut(animationSpec = tween(300))
                         }
                     ) {
                         SettingsScreen(
@@ -146,16 +146,16 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("Billing",
                         enterTransition = {
-                            scaleIn(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeIn(tween(300))
+                            fadeIn(animationSpec = tween(300))
                         },
                         exitTransition = {
-                            scaleOut(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeOut(tween(300))
+                            fadeOut(animationSpec = tween(300))
                         },
                         popEnterTransition = {
-                            scaleIn(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeIn(tween(300))
+                            fadeIn(animationSpec = tween(300))
                         },
                         popExitTransition = {
-                            scaleOut(animationSpec = tween(300), transformOrigin = TransformOrigin(0.5f, 0.5f)) + fadeOut(tween(300))
+                            fadeOut(animationSpec = tween(300))
                         }
                     ) {
                         BillingScreen(

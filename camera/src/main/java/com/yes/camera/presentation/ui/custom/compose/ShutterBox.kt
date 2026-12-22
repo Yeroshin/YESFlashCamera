@@ -20,53 +20,34 @@ import androidx.compose.ui.graphics.Color
 
 @Composable
 fun ShutterBox(
-    isOpen: Boolean,
-    onToggle: () -> Unit,
+    fraction: Float, // 0f — полностью открыто, 0.5f — полностью закрыто
     modifier: Modifier = Modifier,
+    shutterColor: Color = Color.Black,
     content: @Composable () -> Unit = {}
 ) {
-    val shutterFraction = remember { Animatable(0f) }
-
-    LaunchedEffect(isOpen) {
-        if (isOpen) {
-            shutterFraction.snapTo(0f)
-            shutterFraction.animateTo(
-                targetValue = 0.5f,
-                animationSpec = tween(durationMillis = 150)
-            )
-            shutterFraction.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 150)
-            )
-            onToggle()
-        }
-    }
-
-    val bgColor = Color.Black
+    // Защита от некорректных значений за пределами [0f, 0.5f]
+    val clampedFraction = fraction.coerceIn(0f, 0.5f)
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. Нижний слой — контент (превью камеры)
         content()
 
-        // 2. Рисуем шторки только во время анимации
-        val fraction = shutterFraction.value
-        if (fraction > 0f) {
+        if (clampedFraction > 0f) {
             // Верхняя шторка
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(fraction)
+                    .fillMaxHeight(clampedFraction)
                     .align(Alignment.TopStart)
-                    .background(bgColor)
+                    .background(shutterColor)
             )
 
             // Нижняя шторка
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(fraction)
+                    .fillMaxHeight(clampedFraction)
                     .align(Alignment.BottomStart)
-                    .background(bgColor)
+                    .background(shutterColor)
             )
         }
     }

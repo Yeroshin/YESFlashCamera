@@ -34,6 +34,8 @@ import com.yes.camera.R
 import com.yes.camera.presentation.model.*
 import android.graphics.Bitmap
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -56,6 +58,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 enum class LayoutOrientation {
@@ -193,7 +196,35 @@ fun CameraScreenSuccess(
 
     val isAutoForCategory = remember(characteristics.isAutoForSelectedCategory) { characteristics.isAutoForSelectedCategory }
     val currentPosition = remember(characteristics.currentCategoryPosition) { characteristics.currentCategoryPosition }
-    var triggerShutter by remember { mutableStateOf(false) }
+    var isShutterClosed by remember { mutableStateOf(true) }
+    val scopeEnteringShutter = rememberCoroutineScope()
+    val animationDuration =300
+
+    // 2. Открываем шторки сразу после появления экрана
+    LaunchedEffect(Unit) {
+        isShutterClosed = false
+    }
+
+    // 3. Функция плавного закрытия шторок перед выходом с экрана
+    val closeScreenWithShutter: (onFinished: () -> Unit) -> Unit = { onFinished ->
+        if (!isShutterClosed) {
+            scopeEnteringShutter.launch {
+                isShutterClosed = true
+                delay(animationDuration.toLong().milliseconds) // Ждём полного закрытия шторок
+                onFinished() // Выполняем нужное действие (назад или в настройки)
+            }
+        }
+    }
+
+
+
+    val stateFraction by animateFloatAsState(
+        targetValue = if (isShutterClosed) 0.5f else 0f,
+        animationSpec = tween(durationMillis = animationDuration),
+        label = "screenShutter"
+    )
+    val cameraShutterFraction = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     Box(modifier = Modifier.fillMaxSize().background(AppTheme.colors.transparent)) {
         if (characteristics.externalFlash && !isSubscribed) {
             Box(
@@ -223,9 +254,9 @@ fun CameraScreenSuccess(
                 }
             }
         }
+
         ShutterBox(
-            isOpen = triggerShutter,
-            onToggle = { triggerShutter = false },
+            fraction = cameraShutterFraction.value,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
@@ -461,7 +492,12 @@ fun CameraScreenSuccess(
                     resId = R.drawable.settings,
                     vectorColor = AppTheme.colors.iconPrimary,
                     shadowColor = AppTheme.colors.shadow,
-                    onClick = onSettingsClick
+                    onClick = {
+                        closeScreenWithShutter(
+                            onSettingsClick
+                        )
+
+                    }
                 )
                 VectorShadow(
                     modifier = Modifier
@@ -505,12 +541,25 @@ fun CameraScreenSuccess(
                             isRecordEnabled = !isRecordEnabled
                             onStartVideoRecord(isRecordEnabled, isSubscribed)
                         } else {
-                            triggerShutter = true
+                            scope.launch {
+                                cameraShutterFraction.snapTo(0f)
+                                cameraShutterFraction.animateTo(0.5f, tween(120))
+                                cameraShutterFraction.animateTo(0f, tween(120))
+                            }
                             onSingleCapture(isSubscribed)
                         }
                     }
                 )
             }
+        }
+
+        ShutterBox(
+            fraction = stateFraction,
+            modifier = Modifier
+                .fillMaxSize()
+
+        ) {
+
         }
     }
 }
