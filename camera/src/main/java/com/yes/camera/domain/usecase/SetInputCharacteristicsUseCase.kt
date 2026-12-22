@@ -53,19 +53,36 @@ class SetInputCharacteristicsUseCase(
         if (params.characteristics.isCaptureRequested) {
             try {
                 if (params.characteristics.externalFlash ) {
-                    Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] External Flash: Starting frame subscription...")
+                    val extFlashStart = System.currentTimeMillis()
+                    Log.d(LOG_TAG, "[T=$extFlashStart] External Flash: Starting frame subscription...")
                     cameraRepository.setFrameProcessor(externalFlashFrameProcessor)
                     cameraRepository.subscribeCapturedPhotoFlow().collect { photoData ->
+                        val collectTime = System.currentTimeMillis()
+                        Log.d(LOG_TAG, "[T=$collectTime] External Flash: [COLLECT] Received peak photoData from flow (elapsed ${collectTime - extFlashStart}ms)")
+
+                        val processStart = System.currentTimeMillis()
                         val processedPhoto = processPhotoData(photoData)
+                        val processEnd = System.currentTimeMillis()
+                        Log.d(LOG_TAG, "[T=$processEnd] External Flash: [PROCESS] processPhotoData took ${processEnd - processStart}ms")
+
                         var savedUri: Uri? = null
                         if (params.characteristics.isSubscribed){
+                            val saveStart = System.currentTimeMillis()
                             savedUri = saveCapturedPhotoDirectly(
                                 photoData = processedPhoto,
                                 externalFlash = false,
                                 isSubscribed = params.characteristics.isSubscribed
                             )
+                            val saveEnd = System.currentTimeMillis()
+                            Log.d(LOG_TAG, "[T=$saveEnd] External Flash: [SAVE] saveCapturedPhotoDirectly took ${saveEnd - saveStart}ms")
+                        } else {
+                            Log.d(LOG_TAG, "[T=${System.currentTimeMillis()}] External Flash: [SAVE] Skipped saving because isSubscribed is false")
                         }
+
+                        val previewStart = System.currentTimeMillis()
                         emitPreviewBitmap(processedPhoto, savedUri)
+                        val previewEnd = System.currentTimeMillis()
+                        Log.d(LOG_TAG, "[T=$previewEnd] External Flash: [PREVIEW] emitPreviewBitmap took ${previewEnd - previewStart}ms")
                     }
                 } else {
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 05. SetInputCharacteristicsUC: disabling frame processor & subscribing to photo flow...")

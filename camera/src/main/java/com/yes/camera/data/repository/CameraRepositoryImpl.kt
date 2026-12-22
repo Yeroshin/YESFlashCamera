@@ -217,7 +217,7 @@ class CameraRepositoryImpl(
 
         val maxDim = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
         var sampleSize = 1
-        val targetSize = 1280
+        val targetSize = 512 // Optimized from 1280 to 512 for lightning-fast thumbnail preview
         while (maxDim / (sampleSize * 2) >= targetSize) {
             sampleSize *= 2
         }
@@ -305,6 +305,8 @@ class CameraRepositoryImpl(
                processor.detectedFrames
                    .filterNotNull()
                    .collect { peakPhotoData ->
+                       val emitStart = System.currentTimeMillis()
+                       Log.d("TIMING_CAPTURE", "[T=$emitStart] CameraRepo: [FRAME_PROCESSOR] emitting peakPhotoData to _capturedPhotoFlow")
                        _capturedPhotoFlow.emit(peakPhotoData)
                    }
            }
@@ -314,10 +316,19 @@ class CameraRepositoryImpl(
    }
 
    override suspend fun mapRawFrame(rawFrame: ExternalFlashFrameProcessor.RawFrame): CapturedPhotoData? {
-       lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
-       lastJpegBytes = cameraMapper.rawFrameToJpegBytes(rawFrame)
-
+       val mapStart = System.currentTimeMillis()
        val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return null
+       val isSubscribed = characteristics.isSubscribed
+
+       lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
+       val yuvDone = System.currentTimeMillis()
+       Log.d("TIMING_CAPTURE", "[T=$yuvDone] CameraRepo.mapRawFrame: extractYuvBytes took ${yuvDone - mapStart}ms")
+
+       val jpegQuality = if (isSubscribed) 95 else 70
+       lastJpegBytes = cameraMapper.rawFrameToJpegBytes(rawFrame, quality = jpegQuality)
+       val jpegDone = System.currentTimeMillis()
+       Log.d("TIMING_CAPTURE", "[T=$jpegDone] CameraRepo.mapRawFrame: rawFrameToJpegBytes took ${jpegDone - yuvDone}ms (quality=$jpegQuality)")
+
        val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
        val imageFormat = characteristics.imgFormat
        val saveLocation = characteristics.saveLocation
