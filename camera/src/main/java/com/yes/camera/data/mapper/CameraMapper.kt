@@ -7,7 +7,7 @@ import android.graphics.Rect
 import android.graphics.YuvImage
 import android.media.Image
 import android.util.Log
-import com.yes.camera.data.repository.ExternalFlashFrameProcessor
+import com.yes.camera.domain.model.RawFrame
 import java.io.ByteArrayOutputStream
 
 class CameraMapper {
@@ -38,7 +38,7 @@ class CameraMapper {
 
 
     fun rawFrameToJpegBytes(
-        rawFrame: ExternalFlashFrameProcessor.RawFrame,
+        rawFrame: RawFrame,
         quality: Int = 95
     ): ByteArray {
         val width = rawFrame.width
@@ -94,7 +94,7 @@ class CameraMapper {
         yuvImage.compressToJpeg(Rect(0, 0, width, height), 100, out)
         return out.toByteArray()
     }
-    fun extractYuvBytes(rawFrame: ExternalFlashFrameProcessor.RawFrame): ByteArray {
+    fun extractYuvBytes(rawFrame: RawFrame): ByteArray {
         val width = rawFrame.width
         val height = rawFrame.height
         val ySize = width * height
@@ -212,7 +212,7 @@ class CameraMapper {
         return nv21
     }
 
-    fun rawFrameToFastPreviewJpeg(rawFrame: ExternalFlashFrameProcessor.RawFrame): ByteArray {
+    fun rawFrameToFastPreviewJpeg(rawFrame: RawFrame): ByteArray {
         val sample = 4
         val width = rawFrame.width / sample
         val height = rawFrame.height / sample

@@ -8,7 +8,6 @@ import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.repository.CameraRepository
 import com.yes.camera.data.repository.CameraRepositoryImpl
-import com.yes.camera.data.repository.ExternalFlashFrameProcessor
 import com.yes.camera.data.repository.ImageStorageRepository
 import com.yes.camera.data.repository.ImageStorageRepositoryImpl
 import com.yes.camera.data.repository.LocationRepository
@@ -16,7 +15,6 @@ import com.yes.camera.data.repository.LocationRepositoryImpl
 import com.yes.camera.data.repository.MediaEncoder
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.di.CameraScope
-import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.usecase.ClearCapturedBitmapUseCase
 import com.yes.camera.domain.usecase.CloseCameraUseCase
 import com.yes.camera.domain.usecase.ExternalFlashCaptureUseCase
@@ -188,18 +186,6 @@ class CameraModule {
         )
     }
 
-    @CameraScope
-    @Provides
-    fun providesExternalFlashFrameProcessor(
-        cameraRepository: CameraRepository,
-        @CameraDispatcher dispatcher: CoroutineDispatcher
-    ): ExternalFlashFrameProcessor<CapturedPhotoData?> {
-        val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        return ExternalFlashFrameProcessor(scope) { rawFrame ->
-            cameraRepository.mapRawFrame(rawFrame)
-        }
-    }
-
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @Provides
     fun providesSetCharacteristicsUseCase(
@@ -208,7 +194,6 @@ class CameraModule {
         settingsRepository: SettingsRepository,
         imageStorageRepository: ImageStorageRepository,
         locationRepository: LocationRepository,
-        externalFlashFrameProcessor: ExternalFlashFrameProcessor<CapturedPhotoData?>,
         cameraMapper: CameraMapper
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
@@ -217,7 +202,6 @@ class CameraModule {
             settingsRepository,
             imageStorageRepository,
             locationRepository,
-            externalFlashFrameProcessor,
             cameraMapper
         )
     }
@@ -247,6 +231,7 @@ class CameraModule {
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @Provides
     fun providesCameraViewModelFactory(
         mapper: MapperUI,

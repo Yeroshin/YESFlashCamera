@@ -41,6 +41,7 @@ import com.yes.camera.data.repository.AutoExposure.getIsoPriorityWithClassicStep
 import com.yes.camera.data.repository.AutoExposure.getShutterPriorityWithClassicSteps
 import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.model.CapturedPhotoData
+import com.yes.camera.domain.model.RawFrame
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
@@ -126,14 +128,24 @@ class CameraRepositoryImpl(
     }
 
     private val histogramDataBuffer = ByteArray(320 * 240)
-    private val _histogramBufferFlow =
-        MutableSharedFlow<ByteArray>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val histogramProcessor = HistogramFrameProcessor()
 
-    override fun subscribeHistogramBuffer(): Flow<ByteArray> = _histogramBufferFlow
-
-    private val histogramFrameProcessor = HistogramFrameProcessor { buffer ->
-        _histogramBufferFlow.tryEmit(buffer)
+    override fun subscribeHistogramBuffer(): Flow<ByteArray> {
+        return subscribeYuvStream().mapNotNull { rawFrame ->
+            val buffer = histogramProcessor.process(rawFrame)
+            if (buffer != null) {
+                System.arraycopy(buffer, 0, histogramDataBuffer, 0, buffer.size)
+            }
+            buffer
+        }
     }
+
+    private val _yuvStreamFlow = MutableSharedFlow<RawFrame>(
+        extraBufferCapacity = 5,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    override fun subscribeYuvStream(): SharedFlow<RawFrame> = _yuvStreamFlow.asSharedFlow()
 
     private lateinit var imageReaderYUV: ImageReader
     private lateinit var imageReaderRaw: ImageReader
@@ -271,91 +283,37 @@ class CameraRepositoryImpl(
         }
     }
 
-    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var flashProcessor: ExternalFlashFrameProcessor<CapturedPhotoData?>? = null
-    private var flashCollectorJob: Job? = null
-   override fun setFrameProcessor(processor: ExternalFlashFrameProcessor<CapturedPhotoData?>?) {
-       flashCollectorJob?.cancel()
-       flashProcessor?.reset()
+    private fun createSnapshot(image: Image): RawFrame {
+        val planes = image.planes.map { plane ->
+            val buffer = plane.buffer.duplicate().apply { rewind() }
+            val bytes = ByteArray(buffer.remaining())
+            buffer.get(bytes)
+            RawFrame.Plane(
+                bytes = bytes,
+                rowStride = plane.rowStride,
+                pixelStride = plane.pixelStride
+            )
+        }
+        return RawFrame(
+            width = image.width,
+            height = image.height,
+            planes = planes
+        )
+    }
 
-       flashProcessor = processor
-
-       if (processor != null) {
-           flashCollectorJob = repositoryScope.launch {
-               processor.detectedFrames
-                   .filterNotNull()
-                   .collect { peakPhotoData ->
-                       val emitStart = System.currentTimeMillis()
-                       Log.d("TIMING_CAPTURE", "[T=$emitStart] CameraRepo: [FRAME_PROCESSOR] emitting peakPhotoData to _capturedPhotoFlow")
-                       _capturedPhotoFlow.emit(peakPhotoData)
-                   }
-           }
-       } else {
-           flashCollectorJob = null
-       }
-   }
-
-   override suspend fun mapRawFrame(rawFrame: ExternalFlashFrameProcessor.RawFrame): CapturedPhotoData? {
-       val mapStart = System.currentTimeMillis()
-       val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return null
-       val isSubscribed = characteristics.isSubscribed
-
-       lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
-       val yuvDone = System.currentTimeMillis()
-       Log.d("TIMING_CAPTURE", "[T=$yuvDone] CameraRepo.mapRawFrame: extractYuvBytes took ${yuvDone - mapStart}ms")
-
-       val jpegStart = System.currentTimeMillis()
-       lastJpegBytes = if (isSubscribed) {
-           cameraMapper.rawFrameToJpegBytes(rawFrame, quality = 95)
-       } else {
-           cameraMapper.rawFrameToFastPreviewJpeg(rawFrame)
-       }
-       val jpegDone = System.currentTimeMillis()
-       Log.d("TIMING_CAPTURE", "[T=$jpegDone] CameraRepo.mapRawFrame: JPEG generation took ${jpegDone - jpegStart}ms (isSubscribed=$isSubscribed)")
-
-       val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
-       val imageFormat = characteristics.imgFormat
-       val saveLocation = characteristics.saveLocation
-       val location: Location? = null
-       val jpegOrientation = computeJpegOrientation()
-       val exifOrientation = degreesToExifOrientation(jpegOrientation)
-
-       val width = if (lastRawWidth > 0) lastRawWidth else lastYuvWidth
-       val height = if (lastRawHeight > 0) lastRawHeight else lastYuvHeight
-
-       return CapturedPhotoData(
-           jpegBytes = lastJpegBytes,
-           yuvBytes = lastYuvBytes,
-           rawBytes = lastRawBytes,
-           rawWidth = width,
-           rawHeight = height,
-           captureResult = lastCaptureResult,
-           cameraCharacteristics = if (::cameraCharacteristics.isInitialized) cameraCharacteristics else null,
-           savePath = savePath,
-           imageFormat = imageFormat,
-           saveLocation = saveLocation,
-           location = location,
-           jpegOrientation = jpegOrientation,
-           exifOrientation = exifOrientation,
-           isSubscribed = characteristics.isSubscribed
-       )
-   }
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         val yuvAcquireStart = System.currentTimeMillis()
         reader.acquireLatestImage()?.use { image ->
             try {
-                histogramFrameProcessor.process(image)
+                val rawFrame = createSnapshot(image)
+                _yuvStreamFlow.tryEmit(rawFrame)
 
                 if (appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true) {
                     Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06. CameraRepo: listenerYUV acquired YUV image (${image.width}x${image.height}) from hardware!")
-                }
-                appliedCharacteristics?.let {
-                    flashProcessor?.process(image, it.externalFlashPower.toFloat())?:run {
-                        lastYuvBytes = cameraMapper.extractYuvBytes(image)
-                        lastYuvWidth = image.width
-                        lastYuvHeight = image.height
-                        emitCapturedPhotoData()
-                    }
+                    lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
+                    lastYuvWidth = rawFrame.width
+                    lastYuvHeight = rawFrame.height
+                    emitCapturedPhotoData()
                 }
             } catch (e: Exception) {
                 Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)

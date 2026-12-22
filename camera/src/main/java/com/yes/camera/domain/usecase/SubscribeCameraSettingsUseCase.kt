@@ -8,16 +8,20 @@ import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.sample
 import kotlin.math.exp
 import kotlin.time.Duration.Companion.milliseconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SubscribeCameraSettingsUseCase(
     dispatcher: CoroutineDispatcher,
     private val cameraRepository: CameraRepository,
@@ -28,9 +32,22 @@ class SubscribeCameraSettingsUseCase(
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     override suspend fun run(): Flow<Characteristics> {
-        // 1. Поток гистограммы. Начинаем с пустой карты, чтобы не блокировать UI.
-        val histogramFlow = cameraRepository.subscribeHistogramBuffer()
+        // 1. Поток настроек.
+        val settingsFlow = settingsRepository.subscribeSettings()
+            .onStart { emit(settingsRepository.getCharacteristics()) }
+            .distinctUntilChanged()
+
+        // 2. Поток гистограммы. Начинаем с пустой карты, чтобы не блокировать UI.
+        val histogramFlow = settingsFlow
+            .flatMapLatest { settings ->
+                if (settings.histogramEnabled) {
+                    cameraRepository.subscribeHistogramBuffer()
+                } else {
+                    flowOf(ByteArray(0))
+                }
+            }
             .map { buffer ->
+                if (buffer.isEmpty()) return@map emptyMap<Int, Int>()
                 val histogram = IntArray(256)
                 for (i in buffer.indices step 20) {
                     val value = buffer[i].toInt() and 0xFF
@@ -45,15 +62,10 @@ class SubscribeCameraSettingsUseCase(
             .sample(100.milliseconds)
             .distinctUntilChanged()
 
-        // 2. Поток характеристик из камеры. 
+        // 3. Поток характеристик из камеры. 
         // Начинаем с текущего значения (даже если оно null), чтобы не блокировать combine.
         val cameraCharacteristicsFlow = cameraRepository.subscribeCameraSettings()
             .onStart { emit(cameraRepository.subscribeCameraSettings().value) }
-            .distinctUntilChanged()
-
-        // 3. Поток настроек.
-        val settingsFlow = settingsRepository.subscribeSettings()
-            .onStart { emit(settingsRepository.getCharacteristics()) }
             .distinctUntilChanged()
 
         // 4. Объединение данных.
@@ -81,7 +93,7 @@ class SubscribeCameraSettingsUseCase(
                 externalFlashPower = settings.externalFlashPower,
                 histogramEnabled = settings.histogramEnabled,
                 isSubscribed = base.isSubscribed,
-                histogramData = histogram
+                histogramData = histogram.toMutableMap()
             )
         }.catch { e ->
             Log.e(TAG, "Subscription error: ${e.message}")
