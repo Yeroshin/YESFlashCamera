@@ -6,12 +6,16 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -22,13 +26,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yes.shared.presentation.ui.theme.AppTheme
+import kotlinx.coroutines.launch
+
 
 @Composable
 fun RecordButton(
@@ -40,56 +55,78 @@ fun RecordButton(
     val bgBlack = AppTheme.colors.background
     val btnBg = AppTheme.colors.textPrimary
     val context = LocalContext.current
-    // 1. Отслеживаем состояние нажатия пальцем
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            context.vibrateClick()
-        }
-    }
+    val scale = remember { Animatable(1.0f) }
+    val scope = rememberCoroutineScope()
 
-    // 2. Пружинная анимация масштаба (как в iOS)
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 1.12f else 1.0f, // 1.12f = увеличение на 12%
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "RecordButtonScale"
-    )
-
-    Button(
+    Box(
         modifier = modifier
             .size(AppTheme.dimens.recordButtonSize)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        onClick = {
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = CircleShape,
-        contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = btnBg)
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(x = this.size.width / 2f, y = this.size.height / 2f)
-            val radiusOuter = size.width / 2f
-            val radiusMiddle = radiusOuter * 0.88f // Скорректировано под полный размер Canvas без отступов
-            val radiusInner = radiusOuter * 0.78f
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .clip(CircleShape)
+            .background(btnBg)
+            .drawBehind {
+                val radiusOuter = size.minDimension / 2f
+                drawCircle(
+                    color = bgBlack,
+                    radius = radiusOuter * 0.88f,
+                    center = center
+                )
+                drawCircle(
+                    color = activeColor,
+                    radius = radiusOuter * 0.78f,
+                    center = center
+                )
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = "Record"
+            }
+            .pointerInput(onClick) {
+                detectTapGestures(
+                    onPress = {
+                        context.vibrateClick()
 
-            drawCircle(color = bgBlack, radius = radiusMiddle, center = center)
-            drawCircle(
-                color = activeColor,
-                radius = radiusInner,
-                center = center
-            )
-        }
-    }
+                        // 1. Быстро надуваем кнопку при касании (StiffnessHigh)
+                        val pressJob = scope.launch {
+                            scale.animateTo(
+                                targetValue = 1.22f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessHigh
+                                )
+                            )
+                        }
+
+                        val released = tryAwaitRelease()
+                        pressJob.cancel()
+
+                        // 2. Резко бьём пружиной вниз (initialVelocity = -6f) и даём ей попрыгать
+                        scope.launch {
+                            scale.animateTo(
+                                targetValue = 1.0f,
+                                initialVelocity = -6f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.18f, // Сильный отскок (3-4 колебания)
+                                    stiffness = Spring.StiffnessMediumLow,
+                                    visibilityThreshold = 0.0005f
+                                )
+                            )
+                        }
+
+                        if (released) {
+                            onClick()
+                        }
+                    }
+                )
+            }
+    )
 }
+
+
 
 fun Context.vibrateClick(durationMs: Long = 50L) {
     val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

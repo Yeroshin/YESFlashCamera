@@ -43,7 +43,7 @@ data class CharacteristicsUI(
     val gridEnabled: Boolean = true,
     val saveLocation: Boolean = false,
     val externalFlash: Boolean = false,
-    val externalFlashPower: Int = 100,
+    val externalFlashPower: Int = 24,
     val histogramEnabled: Boolean = true,
     val flashEnabled: Boolean = false,
     val isSubscribed: Boolean = false,

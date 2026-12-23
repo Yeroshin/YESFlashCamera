@@ -8,6 +8,7 @@ import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.repository.CameraRepository
 import com.yes.camera.data.repository.CameraRepositoryImpl
+import com.yes.camera.data.repository.HistogramFrameProcessor
 import com.yes.camera.data.repository.ImageStorageRepository
 import com.yes.camera.data.repository.ImageStorageRepositoryImpl
 import com.yes.camera.data.repository.LocationRepository
@@ -18,6 +19,7 @@ import com.yes.camera.di.CameraScope
 import com.yes.camera.domain.usecase.ClearCapturedBitmapUseCase
 import com.yes.camera.domain.usecase.CloseCameraUseCase
 import com.yes.camera.domain.usecase.ExternalFlashCaptureUseCase
+import com.yes.camera.domain.usecase.ExternalFlashDetector
 import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
 import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
@@ -83,12 +85,14 @@ class CameraModule {
     fun providesSubscribeHistogramUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
         cameraRepository: CameraRepository,
-        settingsRepository: SettingsRepository
+        settingsRepository: SettingsRepository,
+        histogramFrameProcessor: HistogramFrameProcessor
     ): SubscribeCameraSettingsUseCase {
         return SubscribeCameraSettingsUseCase(
             dispatcher,
             cameraRepository,
-            settingsRepository
+            settingsRepository,
+            histogramFrameProcessor
         )
     }
 
@@ -186,6 +190,16 @@ class CameraModule {
         )
     }
 
+    @Provides
+    fun providesExternalFlashDetector(): ExternalFlashDetector {
+        return ExternalFlashDetector()
+    }
+
+    @Provides
+    fun providesHistogramFrameProcessor(): HistogramFrameProcessor {
+        return HistogramFrameProcessor()
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @Provides
     fun providesSetCharacteristicsUseCase(
@@ -194,7 +208,8 @@ class CameraModule {
         settingsRepository: SettingsRepository,
         imageStorageRepository: ImageStorageRepository,
         locationRepository: LocationRepository,
-        cameraMapper: CameraMapper
+        cameraMapper: CameraMapper,
+        externalFlashDetector: ExternalFlashDetector
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
@@ -202,7 +217,8 @@ class CameraModule {
             settingsRepository,
             imageStorageRepository,
             locationRepository,
-            cameraMapper
+            cameraMapper,
+            externalFlashDetector
         )
     }
 

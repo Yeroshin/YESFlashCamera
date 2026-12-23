@@ -23,7 +23,8 @@ class SetInputCharacteristicsUseCase(
     private val settingsRepository: SettingsRepository,
     private val imageStorageRepository: ImageStorageRepository,
     private val locationRepository: LocationRepository,
-    private val cameraMapper: CameraMapper = CameraMapper()
+    private val cameraMapper: CameraMapper = CameraMapper(),
+    private val externalFlashDetector: ExternalFlashDetector = ExternalFlashDetector()
 ) : UseCase<SetInputCharacteristicsUseCase.Params, Unit>(dispatcher) {
 
     private val LOG_TAG = "TIMING_CAPTURE"
@@ -43,84 +44,67 @@ class SetInputCharacteristicsUseCase(
             Log.d(LOG_TAG, "[T=$ucStartTime] 03. SetInputCharacteristicsUC.run: starting settings update")
         }
         settingsRepository.setCharacteristics(params.characteristics)
+        
+        // Ensure authoritative fresh settings from repository override any fallback defaults
+        val freshSettings = settingsRepository.getCharacteristics()
+        val effectiveCharacteristics = params.characteristics.copy(
+            externalFlashPower = freshSettings.externalFlashPower,
+            externalFlash = freshSettings.externalFlash,
+            saveLocation = freshSettings.saveLocation,
+            imgFormat = freshSettings.imgFormat,
+            filePath = freshSettings.filePath
+        )
+
         if (params.characteristics.isCaptureRequested) {
-            Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 04. SetInputCharacteristicsUC.run: settings update finished")
+            Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 04. SetInputCharacteristicsUC.run: settings update finished (power=${effectiveCharacteristics.externalFlashPower})")
         }
 
         if (params.characteristics.isCaptureRequested) {
             try {
-                if (params.characteristics.externalFlash) {
+                if (effectiveCharacteristics.externalFlash) {
                     val extFlashStart = System.currentTimeMillis()
                     Log.d(LOG_TAG, "[T=$extFlashStart] External Flash: Subscribing to YUV stream for flash detection...")
 
-                    var baseLuma = 0f
-                    var peakLuma = 0f
-                    var peakRawFrame: RawFrame? = null
-                    var flashTriggered = false
-
-                    val threshold = params.characteristics.externalFlashPower.toFloat()
+                    externalFlashDetector.reset()
+                    val initialPower = settingsRepository.getExternalFlashPower() ?: effectiveCharacteristics.externalFlashPower
+                    val threshold = initialPower.toFloat()
 
                     try {
                         cameraRepository.subscribeYuvStream().collect { rawFrame ->
                             val currentCharacteristics = cameraRepository.subscribeCameraSettings().value
-                            if (currentCharacteristics?.isCaptureRequested == false) {
-                                throw CancellationException("External flash capture stopped by user")
-                            }
+                            val activeCharacteristics = currentCharacteristics ?: effectiveCharacteristics
+                            
+                            val freshPower = settingsRepository.getExternalFlashPower() ?: activeCharacteristics.externalFlashPower
+                            val threshold = freshPower.toFloat()
 
-                            val currentLuma = calculateFastLuma(rawFrame)
-                            if (baseLuma == 0f) {
-                                baseLuma = currentLuma
-                                return@collect
-                            }
+                            val bestFrame = externalFlashDetector.processFrame(rawFrame, threshold)
+                            if (bestFrame != null) {
+                                val peakHandlingStart = System.currentTimeMillis()
+                                val currentIsSubscribed = activeCharacteristics.isSubscribed
+                                val photoData = mapRawFrameToPhotoData(bestFrame, activeCharacteristics)
+                                val processedPhoto = processPhotoData(photoData)
 
-                            if (!flashTriggered) {
-                                if (currentLuma > baseLuma + threshold) {
-                                    Log.d(LOG_TAG, "External Flash: FLASH TRIGGER DETECTED! luma=$currentLuma, base=$baseLuma, threshold=$threshold")
-                                    flashTriggered = true
-                                    peakLuma = currentLuma
-                                    peakRawFrame = rawFrame
+                                var savedUri: Uri? = null
+                                if (currentIsSubscribed) {
+                                    val saveStart = System.currentTimeMillis()
+                                    savedUri = saveCapturedPhotoDirectly(
+                                        photoData = processedPhoto,
+                                        externalFlash = false,
+                                        isSubscribed = currentIsSubscribed
+                                    )
+                                    val saveEnd = System.currentTimeMillis()
+                                    Log.d(LOG_TAG, "External Flash: [SAVE] saveCapturedPhotoDirectly took ${saveEnd - saveStart}ms")
                                 } else {
-                                    baseLuma = currentLuma
+                                    Log.d(LOG_TAG, "External Flash: [SAVE] Skipped saving because isSubscribed is false")
                                 }
-                            } else {
-                                if (currentLuma >= peakLuma) {
-                                    Log.d(LOG_TAG, "External Flash: NEW PEAK luma=$currentLuma >= prevPeak=$peakLuma")
-                                    peakLuma = currentLuma
-                                    peakRawFrame = rawFrame
-                                } else if (currentLuma < baseLuma + threshold) {
-                                    Log.d(LOG_TAG, "External Flash: PULSE ENDED. Processing peak frame...")
-                                    val bestFrame = peakRawFrame ?: rawFrame
-                                    val currentIsSubscribed = cameraRepository.subscribeCameraSettings().value?.isSubscribed
-                                        ?: params.characteristics.isSubscribed
-                                    val photoData = mapRawFrameToPhotoData(bestFrame, params.characteristics.copy(isSubscribed = currentIsSubscribed))
-                                    val processedPhoto = processPhotoData(photoData)
 
-                                    var savedUri: Uri? = null
-                                    if (currentIsSubscribed) {
-                                        val saveStart = System.currentTimeMillis()
-                                        savedUri = saveCapturedPhotoDirectly(
-                                            photoData = processedPhoto,
-                                            externalFlash = false,
-                                            isSubscribed = currentIsSubscribed
-                                        )
-                                        val saveEnd = System.currentTimeMillis()
-                                        Log.d(LOG_TAG, "External Flash: [SAVE] saveCapturedPhotoDirectly took ${saveEnd - saveStart}ms")
-                                    } else {
-                                        Log.d(LOG_TAG, "External Flash: [SAVE] Skipped saving because isSubscribed is false")
-                                    }
-
-                                    emitPreviewBitmap(processedPhoto, savedUri)
-
-                                    // Reset flash state to prepare for the NEXT flash pulse in continuous mode
-                                    flashTriggered = false
-                                    peakLuma = 0f
-                                    peakRawFrame = null
-                                    baseLuma = currentLuma
-                                }
+                                emitPreviewBitmap(processedPhoto, savedUri)
+                                Log.d(LOG_TAG, "External Flash: [PEAK HANDLED] Total peak frame handling took ${System.currentTimeMillis() - peakHandlingStart}ms")
+                                cameraRepository.removeRenderTargets()
                             }
                         }
-                    } catch (e: CancellationException) {
-                        Log.d(LOG_TAG, "External flash collection finished cleanly.")
+                    } catch (e: Exception) {
+                        Log.d(LOG_TAG, "External flash collection finished: ${e.message}")
                     }
                 } else {
                     Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 05. SetInputCharacteristicsUC: subscribing to photo flow...")
@@ -155,35 +139,7 @@ class SetInputCharacteristicsUseCase(
         }
     }
 
-    private fun calculateFastLuma(rawFrame: RawFrame, step: Int = 16): Float {
-        val yPlane = rawFrame.planes[0]
-        val bytes = yPlane.bytes
-        val rowStride = yPlane.rowStride
-        val pixelStride = yPlane.pixelStride
-        val width = rawFrame.width
-        val height = rawFrame.height
-        val limit = bytes.size
 
-        var sum = 0L
-        var count = 0
-
-        for (y in 0 until height step step) {
-            val rowOffset = y * rowStride
-            for (x in 0 until width step step) {
-                val index = rowOffset + x * pixelStride
-                if (index < limit) {
-                    sum += (bytes[index].toInt() and 0xFF)
-                    count++
-                }
-            }
-        }
-
-        return if (count > 0) {
-            sum.toFloat() / count
-        } else {
-            0f
-        }
-    }
 
     private fun mapRawFrameToPhotoData(
         rawFrame: RawFrame,

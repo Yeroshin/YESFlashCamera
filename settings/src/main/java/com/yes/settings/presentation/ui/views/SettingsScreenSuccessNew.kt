@@ -1408,7 +1408,7 @@ fun SettingsScreenSuccessNew(
                                                     gridEnabled = true,
                                                     saveLocation = false,
                                                     externalFlash = false,
-                                                    externalFlashPower = 100
+                                                    externalFlashPower = 24
                                                 )
                                             )
                                         }

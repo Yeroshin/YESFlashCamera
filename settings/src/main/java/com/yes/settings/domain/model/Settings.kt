@@ -14,7 +14,7 @@ data class Settings(
     val gridEnabled: Boolean? = true,
     val saveLocation: Boolean? = false,
     val externalFlash: Boolean? = false,
-    val externalFlashPower: Int? = 100,
+    val externalFlashPower: Int? = 24,
     val backCamera: Boolean? = null,
     val histogramEnabled: Boolean? = true
 )

@@ -127,19 +127,6 @@ class CameraRepositoryImpl(
         }
     }
 
-    private val histogramDataBuffer = ByteArray(320 * 240)
-    private val histogramProcessor = HistogramFrameProcessor()
-
-    override fun subscribeHistogramBuffer(): Flow<ByteArray> {
-        return subscribeYuvStream().mapNotNull { rawFrame ->
-            val buffer = histogramProcessor.process(rawFrame)
-            if (buffer != null) {
-                System.arraycopy(buffer, 0, histogramDataBuffer, 0, buffer.size)
-            }
-            buffer
-        }
-    }
-
     private val _yuvStreamFlow = MutableSharedFlow<RawFrame>(
         extraBufferCapacity = 5,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
@@ -151,12 +138,8 @@ class CameraRepositoryImpl(
     private lateinit var imageReaderRaw: ImageReader
     private lateinit var filePath: String
 
-    private fun calculateMeanLuminance(dataBuffer: ByteArray): Double {
-        var sum = 0L
-        for (i in dataBuffer.indices step 8) {
-            sum += dataBuffer[i].toInt() and 0xFF
-        }
-        return if (dataBuffer.isEmpty()) 128.0 else sum.toDouble() / (dataBuffer.size / 8)
+    private fun calculateMeanLuminance(): Double {
+        return 128.0
     }
 
     private var deviceOrientationDegrees: Int = 0
@@ -301,15 +284,22 @@ class CameraRepositoryImpl(
         )
     }
 
+    private var lastYuvAcquireTime = 0L
+
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         val yuvAcquireStart = System.currentTimeMillis()
+        val delta = if (lastYuvAcquireTime > 0) yuvAcquireStart - lastYuvAcquireTime else 0L
+        lastYuvAcquireTime = yuvAcquireStart
+
         reader.acquireLatestImage()?.use { image ->
             try {
                 val rawFrame = createSnapshot(image)
                 _yuvStreamFlow.tryEmit(rawFrame)
 
-                if (appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true) {
-                    Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06. CameraRepo: listenerYUV acquired YUV image (${image.width}x${image.height}) from hardware!")
+                val isCapturing = appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true
+                if (isCapturing) {
+                    val fps = if (delta > 0) 1000f / delta else 0f
+                    Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06_FRAME: listenerYUV acquired YUV image (${image.width}x${image.height}), delta=${delta}ms, fps=%.1f".format(fps))
                     lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
                     lastYuvWidth = rawFrame.width
                     lastYuvHeight = rawFrame.height
@@ -793,7 +783,7 @@ class CameraRepositoryImpl(
 
             iso != null -> {
                 AE = false
-                val meanLum = calculateMeanLuminance(histogramDataBuffer)
+                val meanLum = calculateMeanLuminance()
                 val bS = hw?.actualShutter ?: 33_333_333L
                 val bI = hw?.actualIso ?: 100
                 val calcShutter = getShutterPriorityWithClassicSteps(
@@ -817,7 +807,7 @@ class CameraRepositoryImpl(
 
             else -> { // shutter != null
                 AE = false
-                val meanLum = calculateMeanLuminance(histogramDataBuffer)
+                val meanLum = calculateMeanLuminance()
                 val bS = hw?.actualShutter ?: 33_333_333L
                 val bI = hw?.actualIso ?: 100
                 val calcIso = getIsoPriorityWithClassicSteps(

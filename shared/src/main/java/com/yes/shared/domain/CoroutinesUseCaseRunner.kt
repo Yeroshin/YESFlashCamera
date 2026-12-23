@@ -1,6 +1,7 @@
 package com.yes.shared.domain
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 
@@ -12,8 +13,8 @@ interface CoroutinesUseCaseRunner {
         onError: ((Throwable) -> Unit)? = null,
         onComplete: (() -> Unit)? = null,
         block: (suspend () -> Unit)
-    ) {
-        useCaseCoroutineScope.launch {
+    ): Job {
+        return useCaseCoroutineScope.launch {
             loadingUpdater?.invoke(true)
             try {
                 block()
@@ -36,12 +37,12 @@ interface CoroutinesUseCaseRunner {
         onError: ((Throwable) -> Unit)? = null,
         onComplete: (() -> Unit)? = null,
         block: UseCaseAction<R>
-    ) {
+    ): Job {
         // Phase 1: Instant sync execution
         block.executeSync()
 
         // Phase 2: Standard async execution with lifecycle management
-        withUseCaseScope(loadingUpdater, onError, onComplete) {
+        return withUseCaseScope(loadingUpdater, onError, onComplete) {
             block.executeAsync()
         }
     }

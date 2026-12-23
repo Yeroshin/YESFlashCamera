@@ -61,7 +61,7 @@ class MapperUI {
             gridEnabled = settings.gridEnabled ?: true,
             saveLocation = settings.saveLocation ?: false,
             externalFlash = settings.externalFlash ?: false,
-            externalFlashPower = settings.externalFlashPower ?: 100,
+            externalFlashPower = settings.externalFlashPower ?: 24,
             supportsRaw = settings.supportsRaw == true,
             backCamera = settings.backCamera ?: true,
             histogramEnabled = settings.histogramEnabled ?: true

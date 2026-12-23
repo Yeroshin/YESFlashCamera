@@ -4,28 +4,30 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.data.repository.HistogramFrameProcessor
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.sample
-import kotlin.math.exp
 import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class SubscribeCameraSettingsUseCase(
     dispatcher: CoroutineDispatcher,
     private val cameraRepository: CameraRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val histogramFrameProcessor: HistogramFrameProcessor = HistogramFrameProcessor()
 ) : UseCase<Unit, Flow<Characteristics>>(dispatcher) {
 
     private val TAG = "SubscribeSettingsUC"
@@ -37,29 +39,18 @@ class SubscribeCameraSettingsUseCase(
             .onStart { emit(settingsRepository.getCharacteristics()) }
             .distinctUntilChanged()
 
-        // 2. Поток гистограммы. Начинаем с пустой карты, чтобы не блокировать UI.
+        // 2. Поток гистограммы.
         val histogramFlow = settingsFlow
             .flatMapLatest { settings ->
                 if (settings.histogramEnabled) {
-                    cameraRepository.subscribeHistogramBuffer()
+                    cameraRepository.subscribeYuvStream()
+                        .mapNotNull { rawFrame -> histogramFrameProcessor.processToHistogramMap(rawFrame) }
+                        .sample(100.milliseconds)
                 } else {
-                    flowOf(ByteArray(0))
+                    flowOf(emptyMap())
                 }
             }
-            .map { buffer ->
-                if (buffer.isEmpty()) return@map emptyMap<Int, Int>()
-                val histogram = IntArray(256)
-                for (i in buffer.indices step 20) {
-                    val value = buffer[i].toInt() and 0xFF
-                    histogram[value]++
-                }
-                val smoothed = applyGaussianSmoothing(histogram, kernelSize = 5, sigma = 1.0f)
-                val result = mutableMapOf<Int, Int>()
-                for (i in 0..255) { result[i] = smoothed[i] }
-                result
-            }
-            .onStart { emit(mutableMapOf()) } 
-            .sample(100.milliseconds)
+            .onStart { emit(emptyMap()) }
             .distinctUntilChanged()
 
         // 3. Поток характеристик из камеры. 
@@ -99,27 +90,5 @@ class SubscribeCameraSettingsUseCase(
             Log.e(TAG, "Subscription error: ${e.message}")
             throw e
         }
-    }
-
-    private fun applyGaussianSmoothing(histogram: IntArray, kernelSize: Int, sigma: Float): IntArray {
-        if (kernelSize % 2 == 0) return histogram
-        val radius = kernelSize / 2
-        val kernel = FloatArray(kernelSize)
-        var sum = 0.0f
-        for (i in -radius..radius) {
-            kernel[i + radius] = exp(-(i * i).toFloat() / (2 * sigma * sigma))
-            sum += kernel[i + radius]
-        }
-        kernel.forEachIndexed { index, _ -> kernel[index] /= sum }
-        val smoothed = IntArray(256)
-        for (i in 0 until 256) {
-            var weightedSum = 0.0f
-            for (j in -radius..radius) {
-                val neighborIndex = (i + j).coerceIn(0, 255)
-                weightedSum += histogram[neighborIndex] * kernel[j + radius]
-            }
-            smoothed[i] = weightedSum.toInt()
-        }
-        return smoothed
     }
 }

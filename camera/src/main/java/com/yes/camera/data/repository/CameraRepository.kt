@@ -5,7 +5,6 @@ import android.graphics.SurfaceTexture
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.model.RawFrame
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,7 +15,6 @@ interface CameraRepository {
     fun clearCapturedBitmap()
     fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String? = null)
     fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap?
-    fun subscribeHistogramBuffer(): Flow<ByteArray>
     fun getCameraSensorOrientation(backCamera: Boolean): Int
     fun updateCharacteristicsForSwitch(backCamera: Boolean, sensorOrientation: Int)
     fun openCamera(backCamera: Boolean): StateFlow<Characteristics?>

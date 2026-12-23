@@ -106,14 +106,17 @@ class CameraViewModel(
         }
     }
 
+    private var captureJob: Job? = null
+
     private fun startVideoRecord(enabled: Boolean, isSubscribed: Boolean) {
+        captureJob?.cancel()
         val captureCharacteristics = _characteristicsInternal.value.copy(
             isCaptureRequested = enabled,
             isSubscribed = isSubscribed
         )
         _characteristicsInternal.update { it.copy(isCaptureRequested = enabled, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
-        launchHybridUseCase(
+        captureJob = launchHybridUseCase(
             onError = { Log.e(TAG, "Video record start error: ${it.message}") },
             onComplete = { Log.d(TAG, "Video record start sequence completed") },
             block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
@@ -203,7 +206,11 @@ class CameraViewModel(
 
         previewJob?.cancel()
         persistenceJob?.cancel()
-        launchHybridUseCase(
+        if (characteristics.isCaptureRequested) {
+            captureJob?.cancel()
+        }
+
+        captureJob = launchHybridUseCase(
             onError = { Log.e(TAG, "Characteristics update error: ${it.message}") },
             onComplete = { Log.d(TAG, "Characteristics update sequence completed") },
             block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
