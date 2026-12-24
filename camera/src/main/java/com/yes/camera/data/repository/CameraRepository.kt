@@ -12,6 +12,8 @@ interface CameraRepository {
     fun subscribeCameraSettings(): StateFlow<Characteristics?>
     fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData>
     fun subscribeYuvStream(): SharedFlow<RawFrame>
+    fun addYuvAnalyzer(analyzer: YuvFrameAnalyzer)
+    fun removeYuvAnalyzer(analyzer: YuvFrameAnalyzer)
     fun clearCapturedBitmap()
     fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String? = null)
     fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap?

@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.util.Arrays
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.ln
 
@@ -133,6 +134,16 @@ class CameraRepositoryImpl(
     )
 
     override fun subscribeYuvStream(): SharedFlow<RawFrame> = _yuvStreamFlow.asSharedFlow()
+
+    private val yuvAnalyzers = CopyOnWriteArraySet<YuvFrameAnalyzer>()
+
+    override fun addYuvAnalyzer(analyzer: YuvFrameAnalyzer) {
+        yuvAnalyzers.add(analyzer)
+    }
+
+    override fun removeYuvAnalyzer(analyzer: YuvFrameAnalyzer) {
+        yuvAnalyzers.remove(analyzer)
+    }
 
     private lateinit var imageReaderYUV: ImageReader
     private lateinit var imageReaderRaw: ImageReader
@@ -266,24 +277,6 @@ class CameraRepositoryImpl(
         }
     }
 
-    private fun createSnapshot(image: Image): RawFrame {
-        val planes = image.planes.map { plane ->
-            val buffer = plane.buffer.duplicate().apply { rewind() }
-            val bytes = ByteArray(buffer.remaining())
-            buffer.get(bytes)
-            RawFrame.Plane(
-                bytes = bytes,
-                rowStride = plane.rowStride,
-                pixelStride = plane.pixelStride
-            )
-        }
-        return RawFrame(
-            width = image.width,
-            height = image.height,
-            planes = planes
-        )
-    }
-
     private var lastYuvAcquireTime = 0L
 
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
@@ -293,16 +286,19 @@ class CameraRepositoryImpl(
 
         reader.acquireLatestImage()?.use { image ->
             try {
-                val rawFrame = createSnapshot(image)
-                _yuvStreamFlow.tryEmit(rawFrame)
+                if (yuvAnalyzers.isNotEmpty()) {
+                    for (analyzer in yuvAnalyzers) {
+                        analyzer.analyze(image)
+                    }
+                }
 
                 val isCapturing = appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true
                 if (isCapturing) {
                     val fps = if (delta > 0) 1000f / delta else 0f
                     Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06_FRAME: listenerYUV acquired YUV image (${image.width}x${image.height}), delta=${delta}ms, fps=%.1f".format(fps))
-                    lastYuvBytes = cameraMapper.extractYuvBytes(rawFrame)
-                    lastYuvWidth = rawFrame.width
-                    lastYuvHeight = rawFrame.height
+                    lastYuvBytes = cameraMapper.extractYuvBytes(image)
+                    lastYuvWidth = image.width
+                    lastYuvHeight = image.height
                     emitCapturedPhotoData()
                 }
             } catch (e: Exception) {
@@ -657,7 +653,8 @@ class CameraRepositoryImpl(
             appliedCharacteristics = characteristics
             _characteristicsFlow.update { current ->
                 (current ?: characteristics).copy(
-                    isSubscribed = characteristics.isSubscribed || (current?.isSubscribed == true)
+                    isSubscribed = characteristics.isSubscribed || (current?.isSubscribed == true),
+                    isCaptureRequested = characteristics.isCaptureRequested
                 )
             }
             persistentBuilder?.addTarget(captureSurfaceYUV)
@@ -960,7 +957,8 @@ class CameraRepositoryImpl(
                         actualShutter = sExp,
                         actualFocusDistance = fDist,
                         actualWbKelvin = kelvin,
-                        isFocused = focused
+                        isFocused = focused,
+                        isCaptureRequested = appliedCharacteristics?.isCaptureRequested ?: base.isCaptureRequested
                     )
                 }
             }

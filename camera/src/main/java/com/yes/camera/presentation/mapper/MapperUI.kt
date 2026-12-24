@@ -77,7 +77,7 @@ class MapperUI(
         val standardShutterSpeeds = getSupportedShutterSpeeds(characteristics.shutterRange)
         val standardIsoValues = getSupportedIsoValues(characteristics.isoRange)
 
-        val displayShutter = characteristics.actualShutter ?: characteristics.shutterValue
+        val displayShutter = characteristics.shutterValue ?: characteristics.actualShutter
 
 
         val sortedShutters = standardShutterSpeeds.entries.sortedBy { it.key }
@@ -99,7 +99,7 @@ class MapperUI(
 
 
         ////////////////////
-        val displayIso = characteristics.actualIso ?: characteristics.isoValue
+        val displayIso = characteristics.isoValue ?: characteristics.actualIso
         val isoValue = displayIso?.let { i -> standardIsoValues.minByOrNull { abs(it - i) } }
         val isoPosition = isoValue?.let { standardIsoValues.indexOf(it) } ?: 0
 

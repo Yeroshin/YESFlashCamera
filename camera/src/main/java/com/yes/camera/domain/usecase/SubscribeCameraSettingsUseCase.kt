@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
@@ -43,9 +44,16 @@ class SubscribeCameraSettingsUseCase(
         val histogramFlow = settingsFlow
             .flatMapLatest { settings ->
                 if (settings.histogramEnabled) {
-                    cameraRepository.subscribeYuvStream()
-                        .mapNotNull { rawFrame -> histogramFrameProcessor.processToHistogramMap(rawFrame) }
-                        .sample(100.milliseconds)
+                    flow {
+                        cameraRepository.addYuvAnalyzer(histogramFrameProcessor)
+                        try {
+                            histogramFrameProcessor.histogramFlow
+                                .sample(100.milliseconds)
+                                .collect { emit(it) }
+                        } finally {
+                            cameraRepository.removeYuvAnalyzer(histogramFrameProcessor)
+                        }
+                    }
                 } else {
                     flowOf(emptyMap())
                 }
