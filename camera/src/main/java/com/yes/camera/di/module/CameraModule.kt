@@ -19,6 +19,7 @@ import com.yes.camera.di.CameraScope
 import com.yes.camera.domain.usecase.ClearCapturedBitmapUseCase
 import com.yes.camera.domain.usecase.CloseCameraUseCase
 import com.yes.camera.domain.usecase.ExternalFlashCaptureUseCase
+import com.yes.camera.domain.usecase.ExternalFlashDetectionHandler
 import com.yes.camera.domain.usecase.ExternalFlashDetector
 import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
@@ -196,6 +197,25 @@ class CameraModule {
     }
 
     @Provides
+    fun providesExternalFlashDetectionHandler(
+        cameraRepository: CameraRepository,
+        settingsRepository: SettingsRepository,
+        imageStorageRepository: ImageStorageRepository,
+        locationRepository: LocationRepository,
+        cameraMapper: CameraMapper,
+        externalFlashDetector: ExternalFlashDetector
+    ): ExternalFlashDetectionHandler {
+        return ExternalFlashDetectionHandler(
+            cameraRepository,
+            settingsRepository,
+            imageStorageRepository,
+            locationRepository,
+            cameraMapper,
+            externalFlashDetector
+        )
+    }
+
+    @Provides
     fun providesHistogramFrameProcessor(): HistogramFrameProcessor {
         return HistogramFrameProcessor()
     }
@@ -209,7 +229,7 @@ class CameraModule {
         imageStorageRepository: ImageStorageRepository,
         locationRepository: LocationRepository,
         cameraMapper: CameraMapper,
-        externalFlashDetector: ExternalFlashDetector
+        externalFlashDetectionHandler: ExternalFlashDetectionHandler
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
@@ -218,7 +238,7 @@ class CameraModule {
             imageStorageRepository,
             locationRepository,
             cameraMapper,
-            externalFlashDetector
+            externalFlashDetectionHandler
         )
     }
 
