@@ -188,58 +188,40 @@ class SettingsRepository(
     }
 
     fun subscribeSettings(): Flow<Characteristics> {
-        return combine(
-            subscribeFullScreen(),
-            subscribeResolutionValue(),
-            subscribeImageFormat(),
-            subscribeSupportsRaw(),
-            subscribeGridEnabled(),
-            subscribeSaveLocation(),
-            subscribeExternalFlash(),
-            subscribeExternalFlashPower(),
-            subscribeIsoValue(),
-            subscribeShutterValue(),
-            subscribeWbValue(),
-            subscribeWbMode(),
-            subscribeFocusValue(),
-            subscribeFocusMode(),
-            subscribeBackCamera(),
-            subscribeHistogramEnabled()
-        ) { args: Array<Any?> ->
-            val fullscreen = args[0] as? Boolean
-            val resolution = args[1] as? Dimensions
-            val imgFormat = args[2] as? ImgFormat
-            val supportsRaw = args[3] as? Boolean
-            val gridEnabled = args[4] as? Boolean
-            val saveLocation = args[5] as? Boolean
-            val externalFlash = args[6] as? Boolean
-            val externalFlashPower = args[7] as? Int
-            val isoValue = args[8] as? Int
-            val shutterValue = args[9] as? Long
-            val wbValue = args[10] as? Int
-            val wbMode = args[11] as? Int
-            val focusValue = args[12] as? Float
-            val focusMode = args[13] as? Int
-            val backCamera = args[14] as? Boolean
-            val histogramEnabled = args[15] as? Boolean
+        return settingsDataSource.subscribePreferences { prefs ->
+            val formatStr = prefs[PreferencesKeys.IMGFORMAT] ?: "jpeg"
+            val imgFormat = when (formatStr.lowercase()) {
+                "dng", "raw" -> ImgFormat.DNG
+                "jpegdng", "jpeg_dng", "jpeg+dng", "jpegraw" -> ImgFormat.JPEGDNG
+                else -> ImgFormat.JPEG
+            }
+            val resStr = prefs[RESOLUTIONVALUE]
+            val resolution = resStr?.split("x")
+                ?.takeIf { it.size == 2 }
+                ?.let { parts ->
+                    val width = parts[0].toIntOrNull()
+                    val height = parts[1].toIntOrNull()
+                    if (width != null && height != null) Dimensions(width, height) else null
+                } ?: Dimensions(0, 0)
 
             Characteristics(
-                backCamera = backCamera ?: true,
-                fullscreen = fullscreen ?: false,
-                resolution = resolution ?: Dimensions(0, 0),
-                imgFormat = imgFormat ?: ImgFormat.JPEG,
-                supportsRaw = supportsRaw == true,
-                gridEnabled = gridEnabled ?: true,
-                saveLocation = saveLocation == true,
-                externalFlash = externalFlash == true,
-                externalFlashPower = externalFlashPower ?: 24,
-                histogramEnabled = histogramEnabled ?: true,
-                isoValue = isoValue,
-                shutterValue = shutterValue,
-                wbValue = wbValue,
-                wbMode = wbMode,
-                focusValue = focusValue,
-                focusMode = focusMode
+                backCamera = prefs[BACKCAMERA] ?: true,
+                fullscreen = prefs[FULLSCREEN] ?: false,
+                resolution = resolution,
+                imgFormat = imgFormat,
+                supportsRaw = prefs[PreferencesKeys.SUPPORTS_RAW] == true,
+                gridEnabled = prefs[PreferencesKeys.GRID_ENABLED] ?: true,
+                saveLocation = prefs[PreferencesKeys.SAVE_LOCATION] == true,
+                externalFlash = prefs[PreferencesKeys.EXTERNAL_FLASH] == true,
+                externalFlashPower = prefs[PreferencesKeys.EXTERNAL_FLASH_POWER] ?: 24,
+                histogramEnabled = prefs[PreferencesKeys.HISTOGRAM_ENABLED] ?: true,
+                isoValue = prefs[ISOVALUE],
+                shutterValue = prefs[SHUTTERVALUE],
+                wbValue = prefs[WBVALUE],
+                wbMode = prefs[WBMODE] ?: CONTROL_AWB_MODE_AUTO,
+                focusValue = prefs[FOCUSVALUE],
+                focusMode = prefs[FOCUSMODE] ?: CONTROL_AF_MODE_CONTINUOUS_PICTURE,
+                filePath = prefs[FILEPATH] ?: defaultDcimPath
             )
         }
     }

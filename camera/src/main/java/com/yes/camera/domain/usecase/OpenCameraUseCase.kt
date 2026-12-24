@@ -2,6 +2,7 @@ package com.yes.camera.domain.usecase
 
 import android.graphics.SurfaceTexture
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.repository.CameraRepository
 import com.yes.camera.data.repository.SettingsRepository
@@ -20,8 +21,12 @@ class OpenCameraUseCase(
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     override suspend fun run(params: Params) {
+        val startTime = System.currentTimeMillis()
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 04. OpenCameraUC: run started")
+
         // 1. Закрываем текущую камеру и сессию перед открытием новой
         closeCameraUseCase()
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 05. OpenCameraUC: closeCameraUseCase finished")
 
         // 2. Считываем сохраненное значение выбранной камеры из settingsrepository
         val savedBack = settingsRepository.getBackCamera()
@@ -35,12 +40,15 @@ class OpenCameraUseCase(
 
         // 5. Записываем текущую камеру в settingsrepository
         settingsRepository.setBackCamera(targetBack)
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 06. OpenCameraUC: target camera & orientation determined ($targetBack)")
 
         // 6. Открываем выбранную камеру через camerarepository
         val cameraCharacteristics = cameraRepository.openCamera(targetBack)
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 07. OpenCameraUC: cameraRepository.openCamera requested")
 
         // 7. Считываем актуальные настройки и характеристики из camerarepository
         val hardwareInfo = cameraCharacteristics.filterNotNull().first { it.resolutionItems.isNotEmpty() }
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 08. OpenCameraUC: hardwareInfo received (resolutions count=${hardwareInfo.resolutionItems.size}, supportsRaw=${hardwareInfo.supportsRaw})")
 
         // 8. Всегда записываем актуальные характеристики открытой камеры в settingsrepository
         settingsRepository.setResolutions(hardwareInfo.resolutionItems)
@@ -56,6 +64,7 @@ class OpenCameraUseCase(
             settingsRepository.setResolutionValue(bestSize)
             bestSize
         }
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 09. OpenCameraUC: resolution selected (${selectedResolution.width}x${selectedResolution.height})")
 
         // 10. Запускаем сессию в camerarepository
         val settingsCharacteristics = settingsRepository.getCharacteristics()
@@ -69,6 +78,7 @@ class OpenCameraUseCase(
                 isSubscribed = currentSubscribed
             )
         )
+        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 10. OpenCameraUC: startSession called")
     }
 
     data class Params(

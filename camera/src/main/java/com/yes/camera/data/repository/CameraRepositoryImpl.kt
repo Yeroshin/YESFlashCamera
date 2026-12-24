@@ -412,8 +412,10 @@ class CameraRepositoryImpl(
         } ?: cameraManager.cameraIdList.firstOrNull()
 
         targetId?.let { id ->
+            Log.d("TIMING_CAMERA_STARTUP", "11. CameraRepo: calling cameraManager.openCamera for id $id")
             cameraManager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
+                    Log.d("TIMING_CAMERA_STARTUP", "12. CameraRepo: cameraDevice.onOpened callback received")
                     cameraDevice = camera
                     cameraCharacteristics = cameraManager.getCameraCharacteristics(camera.id)
                     val currentSubscribed = _characteristicsFlow.value?.isSubscribed ?: false
@@ -548,6 +550,7 @@ class CameraRepositoryImpl(
             cameraThreadManager.executor,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
+                    Log.d("TIMING_CAMERA_STARTUP", "13. CameraRepo: CameraCaptureSession.onConfigured callback received")
                     cameraSession = session
                     persistentBuilder =
                         cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {

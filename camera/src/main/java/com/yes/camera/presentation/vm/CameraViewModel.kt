@@ -51,6 +51,19 @@ class CameraViewModel(
 
     private val _characteristicsInternal = MutableStateFlow(CharacteristicsUI())
 
+    init {
+        // Preload initial settings immediately upon ViewModel creation using CoroutinesUseCaseRunner
+        withUseCaseScope(
+            onError = { Log.e(TAG, "Error preloading initial settings: ${it.message}") },
+            onComplete = { Log.d(TAG, "Preloaded initial settings sequence completed") },
+            block = {
+                val initialData = subscribeCameraSettingsUseCase().first()
+                _characteristicsInternal.value = mapper.map(initialData)
+                Log.d(TAG, "Preloaded initial settings successfully in init")
+            }
+        )
+    }
+
     override fun createInitialState(): State {
         return State(
             CameraState.Idle
@@ -218,6 +231,8 @@ class CameraViewModel(
     }
 
     private fun openCamera(backCamera: Boolean?, surfaceTexture: SurfaceTexture) {
+        val startTime = System.currentTimeMillis()
+        Log.d("TIMING_CAMERA_STARTUP", "[T=0ms | $startTime] 01. CameraVM: openCamera event received")
         subscriptionJob?.cancel()
         photoObservationJob?.cancel()
         lastHandledBitmap = null
@@ -249,15 +264,12 @@ class CameraViewModel(
                         setState { copy(state = CameraState.Error(it)) }
                     },
                     onComplete = {
-                        Log.d(TAG, "Open camera sequence completed")
+                        Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 02. CameraVM: openCamera sequence completed in useCaseScope")
                     },
                     block = {
                         openCameraUseCase(OpenCameraUseCase.Params(backCamera, surfaceTexture))
                     }
                 )
-
-                val firstData = subscribeCameraSettingsUseCase().first()
-                _characteristicsInternal.value = mapper.map(firstData)
 
                 subscribeCameraSettingsUseCase()
                     .collect { domainCharacteristics ->

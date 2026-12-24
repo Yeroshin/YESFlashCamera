@@ -36,4 +36,10 @@ class SettingsDataSource(
                 preferences[key] ?: defaultValue
             }.distinctUntilChanged()
     }
+
+    fun <R> subscribePreferences(transform: (Preferences) -> R): Flow<R> {
+        return dataStore.data
+            .map(transform)
+            .distinctUntilChanged()
+    }
 }
