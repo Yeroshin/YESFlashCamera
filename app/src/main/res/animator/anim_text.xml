@@ -1,11 +1,38 @@
-<?xml version="1.0" encoding="utf-8"?>
-<set xmlns:android="http://schemas.android.com/apk/res/android">
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+
+    <!-- Пружина по ширине (scaleX) -->
     <objectAnimator
-        android:propertyName="translateY"
-        android:startOffset="400"
-        android:duration="800"
-        android:valueFrom="65"
-        android:valueTo="0"
+        android:propertyName="scaleX"
+        android:startOffset="800"
+        android:duration="850"
         android:valueType="floatType"
-        android:interpolator="@android:interpolator/overshoot" />
+        android:interpolator="@android:interpolator/fast_out_slow_in">
+        <propertyValuesHolder android:propertyName="scaleX">
+            <keyframe android:fraction="0.0" android:value="0.0" />
+            <keyframe android:fraction="0.35" android:value="1.18" />
+            <keyframe android:fraction="0.58" android:value="0.92" />
+            <keyframe android:fraction="0.78" android:value="1.05" />
+            <keyframe android:fraction="0.90" android:value="0.98" />
+            <keyframe android:fraction="1.0" android:value="1.0" />
+        </propertyValuesHolder>
+    </objectAnimator>
+
+    <!-- Пружина по высоте (scaleY) -->
+    <objectAnimator
+        android:propertyName="scaleY"
+        android:startOffset="800"
+        android:duration="850"
+        android:valueType="floatType"
+        android:interpolator="@android:interpolator/fast_out_slow_in">
+        <propertyValuesHolder android:propertyName="scaleY">
+            <keyframe android:fraction="0.0" android:value="0.0" />
+            <keyframe android:fraction="0.35" android:value="1.18" />
+            <keyframe android:fraction="0.58" android:value="0.92" />
+            <keyframe android:fraction="0.78" android:value="1.05" />
+            <keyframe android:fraction="0.90" android:value="0.98" />
+            <keyframe android:fraction="1.0" android:value="1.0" />
+        </propertyValuesHolder>
+    </objectAnimator>
+
 </set>

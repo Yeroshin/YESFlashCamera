@@ -2,10 +2,11 @@
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
 
     android:drawable="@drawable/ic_logo_vector">
-
+    <!-- 1. Молния проявляется сверху вниз -->
     <target
-        android:animation="@animator/anim_lightning_scale"
-        android:name="lightning_group" />
+        android:name="lightning_clip"
+        android:animation="@animator/anim_lightning_reveal" />
+
 
     <target
         android:animation="@animator/anim_lightning_color"
