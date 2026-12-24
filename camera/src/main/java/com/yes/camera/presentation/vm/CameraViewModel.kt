@@ -214,20 +214,38 @@ class CameraViewModel(
     private var lastHandledBitmap: Bitmap? = null
 
     private fun setCharacteristics(characteristics: CharacteristicsUI) {
-        _characteristicsInternal.value = characteristics
-        val domainModel = mapper.map(characteristics)
+        val current = _characteristicsInternal.value
+        val isExternalFlashActive = current.externalFlash && current.isCaptureRequested
+        val finalCharacteristics = if (isExternalFlashActive) {
+            characteristics.copy(isCaptureRequested = true)
+        } else {
+            characteristics
+        }
+        _characteristicsInternal.value = finalCharacteristics
+        val domainModel = mapper.map(finalCharacteristics)
 
         previewJob?.cancel()
         persistenceJob?.cancel()
-        if (characteristics.isCaptureRequested) {
-            captureJob?.cancel()
-        }
 
-        captureJob = launchHybridUseCase(
-            onError = { Log.e(TAG, "Characteristics update error: ${it.message}") },
-            onComplete = { Log.d(TAG, "Characteristics update sequence completed") },
-            block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
-        )
+        if (isExternalFlashActive && captureJob?.isActive == true) {
+            withUseCaseScope(
+                onError = { Log.e(TAG, "Sync characteristics update error: ${it.message}") },
+                onComplete = { Log.d(TAG, "Sync characteristics update completed") },
+                block = {
+                    setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
+                }
+            )
+        } else {
+            if (finalCharacteristics.isCaptureRequested) {
+                captureJob?.cancel()
+            }
+
+            captureJob = launchHybridUseCase(
+                onError = { Log.e(TAG, "Characteristics update error: ${it.message}") },
+                onComplete = { Log.d(TAG, "Characteristics update sequence completed") },
+                block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+            )
+        }
     }
 
     private fun openCamera(backCamera: Boolean?, surfaceTexture: SurfaceTexture) {
