@@ -505,6 +505,7 @@ class CameraRepositoryImpl(
             if (characteristics.resolution.height > 0) characteristics.resolution.height else 1080
 
         glSurfaceTexture.setDefaultBufferSize(width, height)
+
         previewSurface = Surface(glSurfaceTexture)
 
         imageReaderYUV = ImageReader.newInstance(

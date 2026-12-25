@@ -88,6 +88,10 @@ class SetInputCharacteristicsUseCase(
                 }
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Error in capture flow subscription: ${e.message}", e)
+            } finally {
+                if (!effectiveCharacteristics.externalFlash) {
+                    cameraRepository.removeRenderTargets()
+                }
             }
         } else {
             cameraRepository.removeRenderTargets()
