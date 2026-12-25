@@ -39,25 +39,10 @@ class SetInputCharacteristicsUseCase(
     override suspend fun run(params: Params) {
         val ucStartTime = System.currentTimeMillis()
         if (params.characteristics.isCaptureRequested) {
-            Log.d(LOG_TAG, "[T=$ucStartTime] 03. SetInputCharacteristicsUC.run: starting settings update")
-        }
-        settingsRepository.setCharacteristics(params.characteristics)
-        
-        // Ensure authoritative fresh settings from repository override any fallback defaults
-        val freshSettings = settingsRepository.getCharacteristics()
-        val effectiveCharacteristics = params.characteristics.copy(
-            externalFlashPower = freshSettings.externalFlashPower,
-            externalFlash = freshSettings.externalFlash,
-            saveLocation = freshSettings.saveLocation,
-            imgFormat = freshSettings.imgFormat,
-            filePath = freshSettings.filePath
-        )
+            Log.d(LOG_TAG, "[T=$ucStartTime] 03. SetInputCharacteristicsUC.run: starting capture flow")
+            
+            val effectiveCharacteristics = params.characteristics
 
-        if (params.characteristics.isCaptureRequested) {
-            Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 04. SetInputCharacteristicsUC.run: settings update finished (power=${effectiveCharacteristics.externalFlashPower})")
-        }
-
-        if (params.characteristics.isCaptureRequested) {
             try {
                 if (effectiveCharacteristics.externalFlash) {
                     externalFlashDetectionHandler.handleExternalFlash(effectiveCharacteristics)
@@ -67,6 +52,13 @@ class SetInputCharacteristicsUseCase(
                     val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
                     val subWaitEnd = System.currentTimeMillis()
                     Log.d(LOG_TAG, "[+${subWaitEnd - ucStartTime}ms (wait for frame took ${subWaitEnd - subWaitStart}ms)] 07. SetInputCharacteristicsUC: photoData received from flow!")
+
+                    val fastPreviewStart = System.currentTimeMillis()
+                    emitFastPreviewBitmap(photoData)
+                    val fastPreviewEnd = System.currentTimeMillis()
+                    Log.d(LOG_TAG, "[+${fastPreviewEnd - ucStartTime}ms (fast preview took ${fastPreviewEnd - fastPreviewStart}ms)] 07b. SetInputCharacteristicsUC: fast preview emitted to UI!")
+
+                    cameraRepository.removeRenderTargets()
 
                     val processStart = System.currentTimeMillis()
                     val processedPhoto = processPhotoData(photoData)
@@ -84,8 +76,10 @@ class SetInputCharacteristicsUseCase(
 
                     val previewStart = System.currentTimeMillis()
                     emitPreviewBitmap(processedPhoto, savedUri)
-                    Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
+                    Log.d(LOG_TAG, "[+${ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
                 }
+
+                settingsRepository.setCharacteristics(params.characteristics.copy(isCaptureRequested = false))
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Error in capture flow subscription: ${e.message}", e)
             } finally {
@@ -94,7 +88,20 @@ class SetInputCharacteristicsUseCase(
                 }
             }
         } else {
+            settingsRepository.setCharacteristics(params.characteristics.copy(isCaptureRequested = false))
             cameraRepository.removeRenderTargets()
+        }
+    }
+
+    private fun emitFastPreviewBitmap(photoData: CapturedPhotoData) {
+        val fastJpegBytes = photoData.jpegBytes ?: if (photoData.yuvBytes != null && photoData.rawWidth > 0 && photoData.rawHeight > 0) {
+            cameraMapper.convertYuvBytesToFastPreviewJpeg(photoData.yuvBytes, photoData.rawWidth, photoData.rawHeight)
+        } else null
+        if (fastJpegBytes != null) {
+            val bitmap = cameraRepository.processCapturedBitmap(fastJpegBytes)
+            if (bitmap != null) {
+                cameraRepository.setCapturedBitmap(bitmap, null)
+            }
         }
     }
 

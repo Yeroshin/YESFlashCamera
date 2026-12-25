@@ -328,7 +328,7 @@ class MapperUI(
             capturedBitmap = reality.capturedBitmap,
             latestPhotoUri = reality.latestPhotoUri,
             filePath = reality.filePath,
-            isCaptureRequested = intent.isCaptureRequested || reality.isCaptureRequested,
+            isCaptureRequested = intent.isCaptureRequested,
 
             characteristicsItems = hardwareMapped.characteristicsItems
         )

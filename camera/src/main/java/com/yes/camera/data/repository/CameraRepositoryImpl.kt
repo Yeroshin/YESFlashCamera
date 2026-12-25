@@ -504,8 +504,8 @@ class CameraRepositoryImpl(
         val height =
             if (characteristics.resolution.height > 0) characteristics.resolution.height else 1080
 
-        glSurfaceTexture.setDefaultBufferSize(width, height)
-
+      //  glSurfaceTexture.setDefaultBufferSize(width, height)
+        glSurfaceTexture.setDefaultBufferSize(1920, 1080)
         previewSurface = Surface(glSurfaceTexture)
 
         imageReaderYUV = ImageReader.newInstance(
@@ -658,7 +658,9 @@ class CameraRepositoryImpl(
                     isCaptureRequested = characteristics.isCaptureRequested
                 )
             }
-            persistentBuilder?.addTarget(captureSurfaceYUV)
+            if (::captureSurfaceYUV.isInitialized) {
+                persistentBuilder?.addTarget(captureSurfaceYUV)
+            }
             if (characteristics.isCaptureRequested) {
                 Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02c. CameraRepo: processPreviewCaptureRequest setRepeatingRequest WITH capture targets (format=${characteristics.imgFormat})")
                 when (characteristics.imgFormat) {
@@ -666,18 +668,30 @@ class CameraRepositoryImpl(
                      //   persistentBuilder?.addTarget(captureSurfaceYUV)
                     }
                     ImgFormat.DNG -> {
-                        persistentBuilder?.addTarget(captureSurfaceRaw)
-                        imageReaderRaw.setOnImageAvailableListener(listenerRaw, cameraThreadManager.handler)
+                        if (::captureSurfaceRaw.isInitialized) {
+                            persistentBuilder?.addTarget(captureSurfaceRaw)
+                        }
+                        if (::imageReaderRaw.isInitialized) {
+                            imageReaderRaw.setOnImageAvailableListener(listenerRaw, cameraThreadManager.handler)
+                        }
                     }
                     ImgFormat.JPEGDNG -> {
-                        persistentBuilder?.addTarget(captureSurfaceYUV)
-                        persistentBuilder?.addTarget(captureSurfaceRaw)
-                        imageReaderRaw.setOnImageAvailableListener(listenerRaw, cameraThreadManager.handler)
+                        if (::captureSurfaceYUV.isInitialized) {
+                            persistentBuilder?.addTarget(captureSurfaceYUV)
+                        }
+                        if (::captureSurfaceRaw.isInitialized) {
+                            persistentBuilder?.addTarget(captureSurfaceRaw)
+                        }
+                        if (::imageReaderRaw.isInitialized) {
+                            imageReaderRaw.setOnImageAvailableListener(listenerRaw, cameraThreadManager.handler)
+                        }
                     }
                 }
             } else {
                // persistentBuilder?.removeTarget(captureSurfaceYUV)
-                persistentBuilder?.removeTarget(captureSurfaceRaw)
+                if (::captureSurfaceRaw.isInitialized) {
+                    persistentBuilder?.removeTarget(captureSurfaceRaw)
+                }
             }
 
             session.setRepeatingRequest(
@@ -713,9 +727,13 @@ class CameraRepositoryImpl(
 
     override fun removeRenderTargets() {
         try {
-            Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] CameraRepo: removeRenderTargets called -> removing YUV/RAW surfaces and reverting to preview targets only")
-            persistentBuilder?.removeTarget(captureSurfaceYUV)
-            persistentBuilder?.removeTarget(captureSurfaceRaw)
+            Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] CameraRepo: removeRenderTargets called -> keeping YUV surface for preview/histogram, removing RAW")
+            if (::captureSurfaceRaw.isInitialized) {
+                persistentBuilder?.removeTarget(captureSurfaceRaw)
+            }
+            if (::captureSurfaceYUV.isInitialized) {
+                persistentBuilder?.addTarget(captureSurfaceYUV)
+            }
             appliedCharacteristics = appliedCharacteristics?.copy(isCaptureRequested = false)
             _characteristicsFlow.update { it?.copy(isCaptureRequested = false) }
             val builder = persistentBuilder ?: return

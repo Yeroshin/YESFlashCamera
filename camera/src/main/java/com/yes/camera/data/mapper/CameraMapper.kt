@@ -31,6 +31,68 @@ class CameraMapper {
         }
     }
 
+    fun convertYuvBytesToFastPreviewJpeg(
+        yuvBytes: ByteArray,
+        width: Int,
+        height: Int,
+        sample: Int = 4,
+        quality: Int = 75
+    ): ByteArray? {
+        return try {
+            if (width <= 0 || height <= 0 || yuvBytes.isEmpty()) return null
+            val actualSample = maxOf(1, minOf(sample, minOf(width / 16, height / 16)))
+            val newWidth = width / actualSample
+            val newHeight = height / actualSample
+            val ySize = newWidth * newHeight
+            val uvSize = ySize / 2
+            val nv21 = ByteArray(ySize + uvSize)
+
+            var pos = 0
+            val srcYSize = width * height
+            for (row in 0 until newHeight) {
+                val srcRow = row * actualSample
+                val rowOffset = srcRow * width
+                var srcCol = 0
+                repeat(newWidth) {
+                    val srcIdx = rowOffset + srcCol
+                    nv21[pos++] = if (srcIdx in 0 until srcYSize && srcIdx in yuvBytes.indices) {
+                        yuvBytes[srcIdx]
+                    } else 0
+                    srcCol += actualSample
+                }
+            }
+
+            val chromaHeight = newHeight / 2
+            val chromaWidth = newWidth / 2
+            val uvSrcOffset = srcYSize
+            for (row in 0 until chromaHeight) {
+                val srcRow = row * actualSample
+                val vRowStart = uvSrcOffset + srcRow * width
+                var srcCol = 0
+                repeat(chromaWidth) {
+                    val srcIndex = vRowStart + srcCol * 2
+                    if (srcIndex + 1 < yuvBytes.size) {
+                        nv21[pos++] = yuvBytes[srcIndex]
+                        nv21[pos++] = yuvBytes[srcIndex + 1]
+                    } else {
+                        nv21[pos++] = 0
+                        nv21[pos++] = 0
+                    }
+                    srcCol += actualSample
+                }
+            }
+
+            val yuvImage = YuvImage(nv21, ImageFormat.NV21, newWidth, newHeight, null)
+            ByteArrayOutputStream().use { out ->
+                yuvImage.compressToJpeg(Rect(0, 0, newWidth, newHeight), quality, out)
+                out.toByteArray()
+            }
+        } catch (e: Exception) {
+            Log.e("CameraMapper", "Error converting YUV bytes to fast preview JPEG: ${e.message}", e)
+            null
+        }
+    }
+
     fun convertYuvToBitmap(image: Image): Bitmap? {
         val jpegBytes = convertYuvToJpeg(image) ?: return null
         return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)

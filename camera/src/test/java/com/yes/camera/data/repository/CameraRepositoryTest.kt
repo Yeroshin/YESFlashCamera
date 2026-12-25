@@ -80,21 +80,19 @@ class CameraRepositoryTest {
         val mockIsoRange = Range(50, 6400)
         val mockRect = Rect(0, 0, 4000, 3000)
 
-        // Умный мок характеристик: возвращает значения по смыслу вызова
         every { characteristics.get(any<CameraCharacteristics.Key<*>>()) } answers {
-            val stack = Thread.currentThread().stackTrace
-            val isAutoExposure = stack.any { it.className.contains("AutoExposure") }
-            val isMetering = stack.any { it.methodName == "meteringRectangle" }
-            
+            val key = args.firstOrNull() as? CameraCharacteristics.Key<*>
+            val name = key?.name
             when {
-                isAutoExposure -> {
-                    if (stack.any { it.methodName.contains("Shutter") }) mockExpRange else mockIsoRange
-                }
-                isMetering -> {
-                    // Первым вызывается sensorSize (Rect), вторым orientation (Int)
-                    if (meteringCounter++ % 2 == 0) mockRect else 90
-                }
-                else -> mockRect
+                name?.contains("EXPOSURE_TIME_RANGE") == true -> mockExpRange
+                name?.contains("SENSITIVITY_RANGE") == true -> mockIsoRange
+                name?.contains("ACTIVE_ARRAY_SIZE") == true -> mockRect
+                name?.contains("ORIENTATION") == true -> 90
+                name?.contains("CAPABILITIES") == true -> intArrayOf()
+                name?.contains("AWB") == true -> intArrayOf(1)
+                name?.contains("FACING") == true -> CameraCharacteristics.LENS_FACING_BACK
+                name?.contains("FOCUS") == true -> 0f
+                else -> null
             }
         }
         
