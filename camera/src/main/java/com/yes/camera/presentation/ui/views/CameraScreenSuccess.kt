@@ -18,7 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -147,8 +149,8 @@ fun CameraScreenSuccess(
     // Bottom elements follow bottom edge of phone (opposite of top when in landscape)
     val targetBottomRotation = when (layoutOrientation) {
         LayoutOrientation.PORTRAIT -> 0f
-        LayoutOrientation.LANDSCAPE_LEFT -> 270f
-        LayoutOrientation.LANDSCAPE_RIGHT -> 90f
+        LayoutOrientation.LANDSCAPE_LEFT -> 90f
+        LayoutOrientation.LANDSCAPE_RIGHT -> 270f
         LayoutOrientation.REVERSE_PORTRAIT -> 180f
     }
 
@@ -459,10 +461,11 @@ fun CameraScreenSuccess(
         // Bottom control bar and shutter row rotate with bottomRotation
         Column(
             modifier = Modifier
-                .padding(AppTheme.dimens.medium)
+                .padding(start= 8.dp,end=8.dp,top=8.dp,bottom=2.dp)
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter),
-            verticalArrangement = Arrangement.spacedBy(AppTheme.dimens.medium)
+               .align(Alignment.BottomCenter),
+           // verticalArrangement = Arrangement.spacedBy(AppTheme.dimens.small),
+                    horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             CameraControlBar(
                 selectedCategory = characteristics.selectedCategory,
@@ -518,114 +521,151 @@ fun CameraScreenSuccess(
                     }
                 }
             )
-
             Row(
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(50.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AppTheme.dimens.radioGroupSpacing)
-            ) {
-                VectorShadow(
-                    modifier = Modifier
-                        .size(AppTheme.dimens.iconLarge)
-                        .graphicsLayer { rotationZ = bottomRotation },
-                    resId = R.drawable.settings,
-                    vectorColor = AppTheme.colors.iconPrimary,
-                    shadowColor = AppTheme.colors.shadow,
-                    onClick = {
-                        closeScreenWithShutter(
-                            onSettingsClick
-                        )
 
+
+            ){
+                Column(
+
+                            horizontalAlignment = Alignment.End,
+                   // horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    ) {
+                        VectorShadow(
+                            modifier = Modifier
+                                .size(AppTheme.dimens.iconLarge)
+                                .graphicsLayer { rotationZ = bottomRotation },
+                            resId = R.drawable.settings,
+                            vectorColor = AppTheme.colors.iconPrimary,
+                            shadowColor = AppTheme.colors.shadow,
+                            onClick = {
+                                closeScreenWithShutter(
+                                    onSettingsClick
+                                )
+
+                            }
+                        )
+                        VectorShadow(
+                            modifier = Modifier
+                                .size(AppTheme.dimens.iconLarge)
+                                .graphicsLayer { rotationZ = bottomRotation },
+                            resId = com.yes.shared.R.drawable.flash_on,
+                            vectorColor = if (characteristics.flashEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
+                            shadowColor = AppTheme.colors.shadow,
+                            onClick = {
+                                val updated = characteristics.copy(flashEnabled = !characteristics.flashEnabled)
+                                onSetCharacteristic(updated)
+                            }
+                        )
+                        VectorShadow(
+                            modifier = Modifier
+                                .size(AppTheme.dimens.iconLarge)
+                                .graphicsLayer { rotationZ = bottomRotation },
+                            resId = R.drawable.cameraswitch,
+                            vectorColor = AppTheme.colors.iconPrimary,
+                            shadowColor = AppTheme.colors.shadow,
+                            onClick = onSwitchCamera
+                        )
                     }
-                )
-                VectorShadow(
-                    modifier = Modifier
-                        .size(AppTheme.dimens.iconLarge)
-                        .graphicsLayer { rotationZ = bottomRotation },
-                    resId = com.yes.shared.R.drawable.flash_on,
-                    vectorColor = if (characteristics.flashEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
-                    shadowColor = AppTheme.colors.shadow,
-                    onClick = {
-                        val updated = characteristics.copy(flashEnabled = !characteristics.flashEnabled)
-                        onSetCharacteristic(updated)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        VectorShadow(
+                            modifier = Modifier
+                                .size(AppTheme.dimens.iconLarge)
+                                .graphicsLayer { rotationZ = bottomRotation },
+                            resId = R.drawable.timer,
+                            vectorColor = if (characteristics.selfTimerEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
+                            shadowColor = AppTheme.colors.shadow,
+                            onClick = {
+                                val updated = characteristics.copy(selfTimerEnabled = !characteristics.selfTimerEnabled)
+                                onSetCharacteristic(updated)
+                            }
+                        )
                     }
-                )
-                VectorShadow(
-                    modifier = Modifier
-                        .size(AppTheme.dimens.iconLarge)
-                        .graphicsLayer { rotationZ = bottomRotation },
-                    resId = R.drawable.cameraswitch,
-                    vectorColor = AppTheme.colors.iconPrimary,
-                    shadowColor = AppTheme.colors.shadow,
-                    onClick = onSwitchCamera
-                )
-                VectorShadow(
-                    modifier = Modifier
-                        .size(AppTheme.dimens.iconLarge)
-                        .graphicsLayer { rotationZ = bottomRotation },
-                    resId = R.drawable.timer,
-                    vectorColor = if (characteristics.selfTimerEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
-                    shadowColor = AppTheme.colors.shadow,
-                    onClick = {
-                        val updated = characteristics.copy(selfTimerEnabled = !characteristics.selfTimerEnabled)
-                        onSetCharacteristic(updated)
-                    }
-                )
+                }
                 var isRecordEnabled by remember { mutableStateOf(false) }
                 LaunchedEffect(characteristics.externalFlash) {
                     if (!characteristics.externalFlash) {
                         isRecordEnabled = false
                     }
                 }
-                RecordButton(
+                val maxScale = 1.25f
+                val targetRecordSize = 96.dp
+                val maxRecordContainerSize = targetRecordSize * maxScale
+                Box(
                     modifier = Modifier
-                        .size(AppTheme.dimens.recordButtonSize)
-                        .graphicsLayer { rotationZ = bottomRotation },
-                    isChecked = characteristics.externalFlash && isRecordEnabled,
-                    activeColor = if (characteristics.externalFlash && isRecordEnabled) {
-                        AppTheme.colors.recordActive
-                    } else {
-                        AppTheme.colors.primaryAccent
-                    },
-                    onClick = {
-                        if (characteristics.externalFlash) {
-                            isRecordEnabled = !isRecordEnabled
-                            onStartVideoRecord(isRecordEnabled, isSubscribed)
+                        .weight(1f, fill = false) // Не растягивает на пустое место (чтобы прижать вправо), но сжимает на узких экранах
+                        .widthIn(max = maxRecordContainerSize) // Целевой предел 96.dp * 1.25f = 120.dp
+                        .aspectRatio(1f), // Всегда квадрат, без деформации
+                    contentAlignment = Alignment.Center
+                ) {
+                    RecordButton(
+                        modifier = Modifier
+                            .fillMaxSize(1f / maxScale)
+                            .graphicsLayer { rotationZ = bottomRotation },
+                        isChecked = characteristics.externalFlash && isRecordEnabled,
+                        activeColor = if (characteristics.externalFlash && isRecordEnabled) {
+                            AppTheme.colors.recordActive
                         } else {
-                            if (characteristics.selfTimerEnabled) {
-                                selfTimerJob?.cancel()
-                                selfTimerJob = scope.launch {
-                                    for (i in 10 downTo 1) {
-                                        selfTimerCountdown = i
-                                        try {
-                                            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-                                        } catch (_: Exception) {}
-                                        
-                                        val interval = when {
-                                            i > 6 -> 1000L
-                                            i > 3 -> 600L
-                                            else -> 300L
+                            AppTheme.colors.primaryAccent
+                        },
+                        onClick = {
+                            if (characteristics.externalFlash) {
+                                isRecordEnabled = !isRecordEnabled
+                                onStartVideoRecord(isRecordEnabled, isSubscribed)
+                            } else {
+                                if (characteristics.selfTimerEnabled) {
+                                    selfTimerJob?.cancel()
+                                    selfTimerJob = scope.launch {
+                                        for (i in 10 downTo 1) {
+                                            selfTimerCountdown = i
+                                            try {
+                                                toneGenerator?.startTone(
+                                                    ToneGenerator.TONE_PROP_BEEP,
+                                                    150
+                                                )
+                                            } catch (_: Exception) {
+                                            }
+
+                                            val interval = when {
+                                                i > 6 -> 1000L
+                                                i > 3 -> 600L
+                                                else -> 300L
+                                            }
+                                            delay(interval)
                                         }
-                                        delay(interval)
+                                        selfTimerCountdown = null
+                                        cameraShutterFraction.snapTo(0f)
+                                        cameraShutterFraction.animateTo(0.5f, tween(120))
+                                        cameraShutterFraction.animateTo(0f, tween(120))
+                                        onSingleCapture(isSubscribed)
                                     }
-                                    selfTimerCountdown = null
-                                    cameraShutterFraction.snapTo(0f)
-                                    cameraShutterFraction.animateTo(0.5f, tween(120))
-                                    cameraShutterFraction.animateTo(0f, tween(120))
+                                } else {
+                                    scope.launch {
+                                        cameraShutterFraction.snapTo(0f)
+                                        cameraShutterFraction.animateTo(0.5f, tween(120))
+                                        cameraShutterFraction.animateTo(0f, tween(120))
+                                    }
                                     onSingleCapture(isSubscribed)
                                 }
-                            } else {
-                                scope.launch {
-                                    cameraShutterFraction.snapTo(0f)
-                                    cameraShutterFraction.animateTo(0.5f, tween(120))
-                                    cameraShutterFraction.animateTo(0f, tween(120))
-                                }
-                                onSingleCapture(isSubscribed)
                             }
                         }
-                    }
-                )
+                    )
+                }
             }
+
+
+
         }
 
         selfTimerCountdown?.let { count ->
@@ -633,9 +673,12 @@ fun CameraScreenSuccess(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.4f)),
+
                 contentAlignment = Alignment.Center
             ) {
                 Text(
+                    modifier = Modifier
+                        .graphicsLayer { rotationZ = bottomRotation },
                     text = count.toString(),
                     style = TextStyle(
                         color = Color.White,
@@ -734,7 +777,7 @@ private fun CameraControlBar(
             onClick = onAutoToggle
         )
 
-        Box(modifier = Modifier.fillMaxWidth().padding(AppTheme.dimens.small).height(AppTheme.dimens.controlBarHeight)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(AppTheme.dimens.small).height(40.dp)) {
             if (isAutoForCategory && (selectedCategory == SettingsItem.WB || selectedCategory == SettingsItem.FOCUS)) {
                 val modeItems = if (selectedCategory == SettingsItem.FOCUS) focusModeItems else wbModeItems
                 val uiModeItems = remember(selectedCategory, modeItems) {

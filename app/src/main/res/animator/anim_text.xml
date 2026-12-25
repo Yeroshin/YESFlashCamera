@@ -4,7 +4,7 @@
     <!-- Пружина по ширине (scaleX) -->
     <objectAnimator
         android:propertyName="scaleX"
-        android:startOffset="800"
+        android:startOffset="300"
         android:duration="850"
         android:valueType="floatType"
         android:interpolator="@android:interpolator/fast_out_slow_in">
@@ -21,7 +21,7 @@
     <!-- Пружина по высоте (scaleY) -->
     <objectAnimator
         android:propertyName="scaleY"
-        android:startOffset="800"
+        android:startOffset="300"
         android:duration="850"
         android:valueType="floatType"
         android:interpolator="@android:interpolator/fast_out_slow_in">
