@@ -180,6 +180,7 @@ class MapperUI(
             externalFlashPower = characteristics.externalFlashPower,
             histogramEnabled = characteristics.histogramEnabled,
             flashEnabled = characteristics.flashEnabled,
+            selfTimerEnabled = characteristics.selfTimerEnabled,
             isSubscribed = characteristics.isSubscribed,
             touchPoint = characteristics.touchPoint?.let {
                 if (it.size >= 2) Offset(it[0], it[1]) else null
@@ -295,6 +296,7 @@ class MapperUI(
         return intent.copy(
             backCamera = reality.backCamera ?: intent.backCamera,
             flashEnabled = intent.flashEnabled,
+            selfTimerEnabled = intent.selfTimerEnabled,
             isShutterAuto = intent.isShutterAuto,
             isIsoAuto = intent.isIsoAuto,
             isWbAuto = intent.isWbAuto,
@@ -410,6 +412,7 @@ class MapperUI(
             externalFlashPower = characteristics.externalFlashPower,
             histogramEnabled = characteristics.histogramEnabled,
             flashEnabled = characteristics.flashEnabled,
+            selfTimerEnabled = characteristics.selfTimerEnabled,
             isSubscribed = characteristics.isSubscribed
         )
     }

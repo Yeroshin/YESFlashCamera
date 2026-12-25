@@ -46,6 +46,7 @@ data class CharacteristicsUI(
     val externalFlashPower: Int = 24,
     val histogramEnabled: Boolean = true,
     val flashEnabled: Boolean = false,
+    val selfTimerEnabled: Boolean = false,
     val isSubscribed: Boolean = false,
 
     // Flags for Auto/Manual status from Domain

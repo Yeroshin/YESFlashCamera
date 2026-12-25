@@ -504,8 +504,15 @@ class CameraRepositoryImpl(
         val height =
             if (characteristics.resolution.height > 0) characteristics.resolution.height else 1080
 
-      //  glSurfaceTexture.setDefaultBufferSize(width, height)
-        glSurfaceTexture.setDefaultBufferSize(1920, 1080)
+        val targetW = 1920
+        val targetH = 1080
+        val scaleX = targetW.toFloat() / width
+        val scaleY = targetH.toFloat() / height
+        val scale = minOf(1f, scaleX, scaleY)
+        val previewWidth = (width * scale).toInt()
+        val previewHeight = (height * scale).toInt()
+
+        glSurfaceTexture.setDefaultBufferSize(previewWidth, previewHeight)
         previewSurface = Surface(glSurfaceTexture)
 
         imageReaderYUV = ImageReader.newInstance(

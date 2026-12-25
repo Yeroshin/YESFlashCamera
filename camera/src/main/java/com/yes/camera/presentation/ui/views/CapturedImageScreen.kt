@@ -3,6 +3,7 @@ package com.yes.camera.presentation.ui.views
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import com.yes.camera.R
 import com.yes.camera.presentation.ui.custom.compose.VectorShadow
 import com.yes.shared.presentation.ui.theme.AppTheme
 import com.yes.shared.presentation.ui.theme.FlashCameraTheme
+import kotlin.math.abs
 
 /**
  * Screen that displays a captured photo/frame with gesture scaling (zoom/pan) and a back button.
@@ -96,6 +98,24 @@ fun CapturedImageScreen(
                                     }
                                 }
                             )
+                        }
+                        .pointerInput(scale) {
+                            if (scale <= 1.05f) {
+                                var totalDrag = Offset.Zero
+                                detectDragGestures(
+                                    onDragStart = { totalDrag = Offset.Zero },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        totalDrag += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        if (totalDrag.getDistance() > 80f || abs(totalDrag.y) > 60f || abs(totalDrag.x) > 60f) {
+                                            onBackClick()
+                                        }
+                                    },
+                                    onDragCancel = { totalDrag = Offset.Zero }
+                                )
+                            }
                         }
                         .graphicsLayer(
                             scaleX = scale,

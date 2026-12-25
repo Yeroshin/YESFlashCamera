@@ -2,12 +2,17 @@ package com.yes.camera.presentation.ui.views
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.view.OrientationEventListener
+import kotlinx.coroutines.Job
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -16,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 enum class LayoutOrientation {
@@ -85,6 +92,22 @@ fun CameraScreenSuccess(
     onBillingClick: () -> Unit = {}
 ) {
     val characteristics by characteristicsFlow.collectAsState()
+
+    val toneGenerator = remember {
+        try {
+            ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
+        } catch (e: Exception) {
+            null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            toneGenerator?.release()
+        }
+    }
+
+    var selfTimerCountdown by remember { mutableStateOf<Int?>(null) }
+    var selfTimerJob by remember { mutableStateOf<Job?>(null) }
 
     var layoutOrientation by remember { mutableStateOf(LayoutOrientation.PORTRAIT) }
 
@@ -345,6 +368,22 @@ fun CameraScreenSuccess(
                             .height(with(density) { currentHeight.toDp() })
                             .clip(RoundedCornerShape(currentCornerRadius.dp))
                             .background(androidx.compose.ui.graphics.Color.Black)
+                            .pointerInput(bitmap) {
+                                var dragOffset = Offset.Zero
+                                detectDragGestures(
+                                    onDragStart = { dragOffset = Offset.Zero },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffset += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        if (dragOffset.getDistance() > 30f || abs(dragOffset.x) > 25f || abs(dragOffset.y) > 25f) {
+                                            onClearCapturedBitmap()
+                                        }
+                                    },
+                                    onDragCancel = { dragOffset = Offset.Zero }
+                                )
+                            }
                             .clickable {
                                 onThumbnailClick(bitmap, characteristics.filePath)
                             }
@@ -520,6 +559,18 @@ fun CameraScreenSuccess(
                     shadowColor = AppTheme.colors.shadow,
                     onClick = onSwitchCamera
                 )
+                VectorShadow(
+                    modifier = Modifier
+                        .size(AppTheme.dimens.iconLarge)
+                        .graphicsLayer { rotationZ = bottomRotation },
+                    resId = R.drawable.timer,
+                    vectorColor = if (characteristics.selfTimerEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
+                    shadowColor = AppTheme.colors.shadow,
+                    onClick = {
+                        val updated = characteristics.copy(selfTimerEnabled = !characteristics.selfTimerEnabled)
+                        onSetCharacteristic(updated)
+                    }
+                )
                 var isRecordEnabled by remember { mutableStateOf(false) }
                 LaunchedEffect(characteristics.externalFlash) {
                     if (!characteristics.externalFlash) {
@@ -541,14 +592,58 @@ fun CameraScreenSuccess(
                             isRecordEnabled = !isRecordEnabled
                             onStartVideoRecord(isRecordEnabled, isSubscribed)
                         } else {
-                            scope.launch {
-                                cameraShutterFraction.snapTo(0f)
-                                cameraShutterFraction.animateTo(0.5f, tween(120))
-                                cameraShutterFraction.animateTo(0f, tween(120))
+                            if (characteristics.selfTimerEnabled) {
+                                selfTimerJob?.cancel()
+                                selfTimerJob = scope.launch {
+                                    for (i in 10 downTo 1) {
+                                        selfTimerCountdown = i
+                                        try {
+                                            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+                                        } catch (_: Exception) {}
+                                        
+                                        val interval = when {
+                                            i > 6 -> 1000L
+                                            i > 3 -> 600L
+                                            else -> 300L
+                                        }
+                                        delay(interval)
+                                    }
+                                    selfTimerCountdown = null
+                                    cameraShutterFraction.snapTo(0f)
+                                    cameraShutterFraction.animateTo(0.5f, tween(120))
+                                    cameraShutterFraction.animateTo(0f, tween(120))
+                                    onSingleCapture(isSubscribed)
+                                }
+                            } else {
+                                scope.launch {
+                                    cameraShutterFraction.snapTo(0f)
+                                    cameraShutterFraction.animateTo(0.5f, tween(120))
+                                    cameraShutterFraction.animateTo(0f, tween(120))
+                                }
+                                onSingleCapture(isSubscribed)
                             }
-                            onSingleCapture(isSubscribed)
                         }
                     }
+                )
+            }
+        }
+
+        selfTimerCountdown?.let { count ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.4f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 96.sp,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(Color.Black, Offset(10f, 10f), 10f)
+                    ),
+                    textAlign = TextAlign.Center
                 )
             }
         }
