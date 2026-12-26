@@ -18,6 +18,7 @@ class AutoFitSurfaceView @JvmOverloads constructor(
     }
 
     fun setAspectRatio(width: Int, height: Int) {
+
        // require(width > 0 && height > 0) { "Size cannot be negative" }
         aspectRatio = if (width < height) width.toFloat() / height.toFloat() else height.toFloat() / width.toFloat()
         requestLayout()
