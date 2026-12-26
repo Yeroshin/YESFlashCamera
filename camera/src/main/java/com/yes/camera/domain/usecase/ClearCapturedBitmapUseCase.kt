@@ -2,7 +2,7 @@ package com.yes.camera.domain.usecase
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
 

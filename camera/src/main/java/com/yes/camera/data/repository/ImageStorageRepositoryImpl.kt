@@ -14,6 +14,7 @@ import android.util.Size
 import androidx.documentfile.provider.DocumentFile
 import androidx.exifinterface.media.ExifInterface
 import com.yes.camera.domain.model.CapturedPhotoData
+import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
 import kotlinx.coroutines.delay

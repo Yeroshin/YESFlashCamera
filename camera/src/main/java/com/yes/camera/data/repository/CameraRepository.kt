@@ -1,27 +1,2 @@
 package com.yes.camera.data.repository
-
-import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
-import com.yes.camera.domain.model.CapturedPhotoData
-import com.yes.camera.domain.model.Characteristics
-import com.yes.camera.domain.model.RawFrame
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-
-interface CameraRepository {
-    fun subscribeCameraSettings(): StateFlow<Characteristics?>
-    fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData>
-    fun subscribeYuvStream(): SharedFlow<RawFrame>
-    fun addYuvAnalyzer(analyzer: YuvFrameAnalyzer)
-    fun removeYuvAnalyzer(analyzer: YuvFrameAnalyzer)
-    fun clearCapturedBitmap()
-    fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String? = null)
-    fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap?
-    fun getCameraSensorOrientation(backCamera: Boolean): Int
-    fun updateCharacteristicsForSwitch(backCamera: Boolean, sensorOrientation: Int)
-    fun openCamera(backCamera: Boolean): StateFlow<Characteristics?>
-    fun closeCamera()
-    fun startSession(glSurfaceTexture: SurfaceTexture, characteristics: Characteristics)
-    fun startPreviewCaptureRequest(characteristics: Characteristics)
-    fun removeRenderTargets()
-}
+// Moved to com.yes.camera.domain.repository.CameraRepository

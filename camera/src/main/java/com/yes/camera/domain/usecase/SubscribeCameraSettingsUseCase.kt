@@ -3,7 +3,7 @@ package com.yes.camera.domain.usecase
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.data.repository.HistogramFrameProcessor
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.Characteristics
@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.sample
 import kotlin.time.Duration.Companion.milliseconds

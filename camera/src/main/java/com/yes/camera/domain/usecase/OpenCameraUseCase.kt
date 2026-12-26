@@ -4,7 +4,8 @@ import android.graphics.SurfaceTexture
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.data.mapper.CameraSettingsMapper
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.UseCase
@@ -16,7 +17,8 @@ class OpenCameraUseCase(
     dispatcher: CoroutineDispatcher,
     private val cameraRepository: CameraRepository,
     private val settingsRepository: SettingsRepository,
-    private val closeCameraUseCase: CloseCameraUseCase
+    private val closeCameraUseCase: CloseCameraUseCase,
+    private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper()
 ) : UseCase<OpenCameraUseCase.Params, Unit>(dispatcher) {
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -67,7 +69,7 @@ class OpenCameraUseCase(
         Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 09. OpenCameraUC: resolution selected (${selectedResolution.width}x${selectedResolution.height})")
 
         // 10. Запускаем сессию в camerarepository
-        val settingsCharacteristics = settingsRepository.getCharacteristics()
+        val settingsCharacteristics = cameraSettingsMapper.mapToDomain(settingsRepository.getSettings())
         val currentSubscribed = cameraRepository.subscribeCameraSettings().value?.isSubscribed ?: false
         cameraRepository.startSession(
             params.glSurfaceTexture,

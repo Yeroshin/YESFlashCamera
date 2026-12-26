@@ -3,8 +3,8 @@ package com.yes.camera.domain.usecase
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import com.yes.camera.data.repository.ImageStorageRepository
-import com.yes.camera.data.repository.LocationRepository
+import com.yes.camera.domain.repository.ImageStorageRepository
+import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher

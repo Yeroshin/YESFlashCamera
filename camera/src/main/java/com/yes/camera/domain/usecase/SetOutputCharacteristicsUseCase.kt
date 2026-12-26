@@ -1,6 +1,6 @@
 package com.yes.camera.domain.usecase
 
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher

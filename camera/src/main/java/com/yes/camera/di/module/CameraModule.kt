@@ -6,12 +6,12 @@ import android.hardware.camera2.CameraManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraMapper
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.data.repository.CameraRepositoryImpl
 import com.yes.camera.data.repository.HistogramFrameProcessor
-import com.yes.camera.data.repository.ImageStorageRepository
+import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.camera.data.repository.ImageStorageRepositoryImpl
-import com.yes.camera.data.repository.LocationRepository
+import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.data.repository.LocationRepositoryImpl
 import com.yes.camera.data.repository.MediaEncoder
 import com.yes.camera.data.repository.SettingsRepository
@@ -237,8 +237,8 @@ class CameraModule {
             settingsRepository,
             imageStorageRepository,
             locationRepository,
-            cameraMapper,
-            externalFlashDetectionHandler
+            externalFlashDetectionHandler,
+            cameraMapper
         )
     }
 

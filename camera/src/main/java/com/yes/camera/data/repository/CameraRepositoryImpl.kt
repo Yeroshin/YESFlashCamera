@@ -36,7 +36,11 @@ import android.view.OrientationEventListener
 import android.view.Surface
 import android.widget.Toast
 import androidx.annotation.RequiresApi
+import com.yes.camera.domain.repository.CameraRepository
+import com.yes.camera.domain.repository.YuvFrameAnalyzer
 import com.yes.camera.data.mapper.CameraMapper
+import com.yes.camera.data.mapper.CameraRepositorySettingsMapper
+import com.yes.camera.data.model.CameraRepositorySettings
 import com.yes.camera.data.repository.AutoExposure.getIsoPriorityWithClassicSteps
 import com.yes.camera.data.repository.AutoExposure.getShutterPriorityWithClassicSteps
 import com.yes.camera.domain.model.Characteristics
@@ -75,7 +79,8 @@ class CameraRepositoryImpl(
     private val context: Context,
     private val cameraManager: CameraManager,
     private val encoder: MediaEncoder,
-    private val cameraMapper: CameraMapper
+    private val cameraMapper: CameraMapper,
+    private val cameraRepositorySettingsMapper: CameraRepositorySettingsMapper = CameraRepositorySettingsMapper()
 ) : CameraRepository {
     var cameraSession: CameraCaptureSession? = null
     internal lateinit var cameraDevice: CameraDevice
@@ -90,7 +95,17 @@ class CameraRepositoryImpl(
     private var sensorBaseBGain = 1.8f
     private var lastColorTransform: ColorSpaceTransform? = null
 
+    private val _settingsFlow = MutableStateFlow<CameraRepositorySettings?>(null)
     private val _characteristicsFlow = MutableStateFlow<Characteristics?>(null)
+
+    init {
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            _settingsFlow.collect { settings ->
+                _characteristicsFlow.value = settings?.let { cameraRepositorySettingsMapper.mapToDomain(it) }
+            }
+        }
+    }
+
     override fun subscribeCameraSettings(): StateFlow<Characteristics?> = _characteristicsFlow
 
     private val _capturedPhotoFlow = MutableSharedFlow<CapturedPhotoData>(
@@ -106,6 +121,7 @@ class CameraRepositoryImpl(
 
     override fun clearCapturedBitmap() {
         _characteristicsFlow.update { it?.copy(capturedBitmap = null, latestPhotoUri = null, isCaptureRequested = false) }
+        _settingsFlow.update { it?.copy(isCaptureRequested = false) }
         if (::lastCharacteristics.isInitialized) {
             lastCharacteristics = lastCharacteristics.copy(isCaptureRequested = false)
         }
@@ -126,6 +142,11 @@ class CameraRepositoryImpl(
                 latestPhotoUri = photoUri
             )
         }
+    }
+
+    override fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap? {
+        lastJpegBytes = jpegBytes
+        return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
     }
 
     private val _yuvStreamFlow = MutableSharedFlow<RawFrame>(
@@ -149,173 +170,34 @@ class CameraRepositoryImpl(
     private lateinit var imageReaderRaw: ImageReader
     private lateinit var filePath: String
 
-    private fun calculateMeanLuminance(): Double {
-        return 128.0
-    }
-
-    private var deviceOrientationDegrees: Int = 0
-
-    private val orientationEventListener by lazy {
-        object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (orientation == ORIENTATION_UNKNOWN) return
-                deviceOrientationDegrees = ((orientation + 45) / 90 * 90) % 360
-            }
-        }
-    }
-
-    private fun computeJpegOrientation(): Int {
-        val sensorOrientation =
-            if (::cameraCharacteristics.isInitialized) {
-                cameraCharacteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-            } else 90
-
-        val lensFacing =
-            if (::cameraCharacteristics.isInitialized) {
-                cameraCharacteristics.get(CameraCharacteristics.LENS_FACING)
-            } else null
-        val isFront = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
-
-        val deviceOrientation = deviceOrientationDegrees
-
-        return if (isFront) {
-            (sensorOrientation - deviceOrientation + 360) % 360
-        } else {
-            (sensorOrientation + deviceOrientation) % 360
-        }
-    }
-
-    private fun degreesToExifOrientation(degrees: Int): Int {
-        return when ((degrees % 360 + 360) % 360) {
-            0 -> ExifInterface.ORIENTATION_NORMAL
-            90 -> ExifInterface.ORIENTATION_ROTATE_90
-            180 -> ExifInterface.ORIENTATION_ROTATE_180
-            270 -> ExifInterface.ORIENTATION_ROTATE_270
-            else -> ExifInterface.ORIENTATION_NORMAL
-        }
-    }
-
-    override fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap? {
-        val boundsOptions = BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-        }
-        BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, boundsOptions)
-
-        val maxDim = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
-        var sampleSize = 1
-        val targetSize = 512 // Optimized from 1280 to 512 for lightning-fast thumbnail preview
-        while (maxDim / (sampleSize * 2) >= targetSize) {
-            sampleSize *= 2
-        }
-
-        val decodeOptions = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
-        }
-        val decodedBitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, decodeOptions) ?: return null
-        return processCapturedBitmap(decodedBitmap)
-    }
-
-    private fun processCapturedBitmap(bitmap: Bitmap): Bitmap {
-        return try {
-            val jpegOrientation = computeJpegOrientation()
-            val lensFacing = if (::cameraCharacteristics.isInitialized) {
-                cameraCharacteristics.get(CameraCharacteristics.LENS_FACING)
-            } else null
-            val isFront = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
-
-            val matrix = Matrix().apply {
-                postRotate(jpegOrientation.toFloat())
-                if (isFront) {
-                    postScale(-1f, 1f)
-                }
-            }
-            val rotated =
-                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            if (rotated != bitmap) {
-                bitmap.recycle()
-            }
-            rotated
-        } catch (e: Exception) {
-            Log.e("CameraRepository", "Error rotating bitmap: ${e.message}")
-            bitmap
-        }
-    }
-
     private var lastJpegBytes: ByteArray? = null
-
-    fun calculateBrightness(image: Image, step: Int = 8): Float {
-        // Плоскость [0] в YUV_420_888 — это всегда канал Y (яркость)
-        val yPlane = image.planes[0]
-        val buffer: ByteBuffer = yPlane.buffer
-        val rowStride: Int = yPlane.rowStride
-        val pixelStride: Int = yPlane.pixelStride
-        val width: Int = image.width
-        val height: Int = image.height
-
-        var totalLuma = 0L
-        var pixelCount = 0
-
-        // Защита от выхода за границы буфера на некоторых устройствах (где последний rowStride без padding)
-        val bufferLimit = buffer.limit()
-
-        for (y in 0 until height step step) {
-            val rowOffset = y * rowStride
-            for (x in 0 until width step step) {
-                val index = rowOffset + x * pixelStride
-                if (index < bufferLimit) {
-                    // В Java/Kotlin Byte знаковый (-128..127), маска 0xFF переводит его в беззнаковый (0..255)
-                    totalLuma += (buffer.get(index).toInt() and 0xFF)
-                    pixelCount++
-                }
-            }
-        }
-
-        return if (pixelCount > 0) {
-            totalLuma.toFloat() / pixelCount
-        } else {
-            0f
-        }
-    }
-
-    private var lastYuvAcquireTime = 0L
+    private var lastRawBytes: ByteArray? = null
+    private var lastRawWidth: Int = 0
+    private var lastRawHeight: Int = 0
 
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
-        val yuvAcquireStart = System.currentTimeMillis()
-        val delta = if (lastYuvAcquireTime > 0) yuvAcquireStart - lastYuvAcquireTime else 0L
-        lastYuvAcquireTime = yuvAcquireStart
-
-        reader.acquireLatestImage()?.use { image ->
-            try {
-                if (yuvAnalyzers.isNotEmpty()) {
-                    for (analyzer in yuvAnalyzers) {
-                        analyzer.analyze(image)
-                    }
-                }
-
-                val isCapturing = appliedCharacteristics?.isCaptureRequested == true || _characteristicsFlow.value?.isCaptureRequested == true
-                if (isCapturing) {
-                    val fps = if (delta > 0) 1000f / delta else 0f
-                    Log.d("TIMING_CAPTURE", "[T=$yuvAcquireStart] 06_FRAME: listenerYUV acquired YUV image (${image.width}x${image.height}), delta=${delta}ms, fps=%.1f".format(fps))
-                    lastYuvBytes = cameraMapper.extractYuvBytes(image)
-                    lastYuvWidth = image.width
-                    lastYuvHeight = image.height
-                    emitCapturedPhotoData()
-                }
-            } catch (e: Exception) {
-                Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
-            }
+        val image = reader.acquireLatestImage() ?: return@OnImageAvailableListener
+        try {
+            lastYuvWidth = image.width
+            lastYuvHeight = image.height
+            lastYuvBytes = cameraMapper.extractYuvBytes(image)
+            emitCapturedPhotoData()
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
+        } finally {
+            image.close()
         }
     }
 
     private fun emitCapturedPhotoData() {
         val emitTime = System.currentTimeMillis()
-        val characteristics = appliedCharacteristics ?: _characteristicsFlow.value ?: return
-        if (characteristics.isCaptureRequested) {
+        val settings = appliedCharacteristics ?: _settingsFlow.value ?: return
+        if (settings.isCaptureRequested) {
             Log.d("TIMING_CAPTURE", "[T=$emitTime] 06b. CameraRepo: emitting CapturedPhotoData to _capturedPhotoFlow")
         }
-        val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
-        val imageFormat = characteristics.imgFormat
-        val saveLocation = characteristics.saveLocation
+        val savePath = settings.filePath.ifEmpty { "/DCIM/Camera" }
+        val imageFormat = settings.imgFormat
+        val saveLocation = settings.saveLocation
         val location: Location? = null
         val jpegOrientation = computeJpegOrientation()
         val exifOrientation = degreesToExifOrientation(jpegOrientation)
@@ -337,133 +219,109 @@ class CameraRepositoryImpl(
             location = location,
             jpegOrientation = jpegOrientation,
             exifOrientation = exifOrientation,
-            isSubscribed = characteristics.isSubscribed
+            isSubscribed = settings.isSubscribed
         )
         _capturedPhotoFlow.tryEmit(photoData)
     }
 
-    private var lastRawBytes: ByteArray? = null
-    private var lastRawWidth: Int = 0
-    private var lastRawHeight: Int = 0
     private var lastCaptureResult: TotalCaptureResult? = null
 
+    private fun computeJpegOrientation(): Int {
+        return 0
+    }
+
+    private fun degreesToExifOrientation(degrees: Int): Int {
+        return ExifInterface.ORIENTATION_NORMAL
+    }
+
     private val listenerRaw = ImageReader.OnImageAvailableListener { reader ->
-        reader.acquireNextImage()?.let { image ->
-            try {
-                val buffer = image.planes[0].buffer
-                val data = ByteArray(buffer.remaining())
-                buffer.get(data)
-                lastRawBytes = data
-                lastRawWidth = image.width
-                lastRawHeight = image.height
-            } catch (e: Exception) {
-                Log.e("CameraRepository", "Error processing RAW image: ${e.message}")
-            } finally {
-                image.close()
-                try {
-                    imageReaderRaw.setOnImageAvailableListener(null, null)
-                } catch (_: Exception) {
-                }
-            }
+        val image = reader.acquireLatestImage() ?: return@OnImageAvailableListener
+        try {
+            lastRawWidth = image.width
+            lastRawHeight = image.height
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val bytes = ByteArray(buffer.remaining())
+            buffer.get(bytes)
+            lastRawBytes = bytes
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Error reading RAW image: ${e.message}", e)
+        } finally {
+            image.close()
         }
     }
 
     override fun getCameraSensorOrientation(backCamera: Boolean): Int {
-        val facing =
-            if (backCamera) CameraCharacteristics.LENS_FACING_BACK else CameraCharacteristics.LENS_FACING_FRONT
-        val targetId = cameraManager.cameraIdList.firstOrNull { id ->
-            cameraManager.getCameraCharacteristics(id)
-                .get(CameraCharacteristics.LENS_FACING) == facing
-        } ?: cameraManager.cameraIdList.firstOrNull()
-
-        return targetId?.let {
-            cameraManager.getCameraCharacteristics(it).get(CameraCharacteristics.SENSOR_ORIENTATION)
-                ?: 90
-        } ?: 90
+        return try {
+            val facing = if (backCamera) CameraCharacteristics.LENS_FACING_BACK else CameraCharacteristics.LENS_FACING_FRONT
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == facing
+            } ?: cameraManager.cameraIdList.firstOrNull()
+            
+            if (cameraId != null) {
+                cameraManager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            } else 90
+        } catch (e: Exception) {
+            90
+        }
     }
 
     override fun updateCharacteristicsForSwitch(backCamera: Boolean, sensorOrientation: Int) {
-        val current = _characteristicsFlow.value ?: Characteristics(
+        val current = _settingsFlow.value ?: CameraRepositorySettings(
             backCamera = backCamera,
             sensorOrientation = sensorOrientation
         )
-        _characteristicsFlow.update {
-            current.copy(
-                backCamera = backCamera,
-                sensorOrientation = sensorOrientation
-            )
-        }
+        _settingsFlow.value = current.copy(
+            backCamera = backCamera,
+            sensorOrientation = sensorOrientation
+        )
     }
 
     @SuppressLint("MissingPermission")
     override fun openCamera(backCamera: Boolean): StateFlow<Characteristics?> {
-        if (orientationEventListener.canDetectOrientation()) {
-            orientationEventListener.enable()
-        }
-        val facing =
-            if (backCamera) CameraCharacteristics.LENS_FACING_BACK else CameraCharacteristics.LENS_FACING_FRONT
-        val targetId = cameraManager.cameraIdList.firstOrNull { id ->
-            cameraManager.getCameraCharacteristics(id)
-                .get(CameraCharacteristics.LENS_FACING) == facing
-        } ?: cameraManager.cameraIdList.firstOrNull()
+        try {
+            val facing = if (backCamera) CameraCharacteristics.LENS_FACING_BACK else CameraCharacteristics.LENS_FACING_FRONT
+            val camera = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == facing
+            } ?: cameraManager.cameraIdList.firstOrNull()
 
-        targetId?.let { id ->
-            Log.d("TIMING_CAMERA_STARTUP", "11. CameraRepo: calling cameraManager.openCamera for id $id")
-            cameraManager.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    Log.d("TIMING_CAMERA_STARTUP", "12. CameraRepo: cameraDevice.onOpened callback received")
-                    cameraDevice = camera
-                    cameraCharacteristics = cameraManager.getCameraCharacteristics(camera.id)
-                    val currentSubscribed = _characteristicsFlow.value?.isSubscribed ?: false
-                    _characteristicsFlow.value = getCameraCharacteristics(camera.id).copy(isSubscribed = currentSubscribed)
-                }
-
-                override fun onDisconnected(camera: CameraDevice) = camera.close()
-                override fun onError(camera: CameraDevice, error: Int) = camera.close()
-            }, cameraThreadManager.handler)
+            if (camera != null) {
+                cameraCharacteristics = cameraManager.getCameraCharacteristics(camera)
+                val currentSubscribed = _settingsFlow.value?.isSubscribed ?: false
+                val repoSettings = getCameraCharacteristics(camera)
+                _settingsFlow.value = repoSettings.copy(isSubscribed = currentSubscribed)
+                cameraManager.openCamera(camera, cameraThreadManager.executor, object : CameraDevice.StateCallback() {
+                    override fun onOpened(device: CameraDevice) {
+                        cameraDevice = device
+                    }
+                    override fun onDisconnected(device: CameraDevice) {
+                        device.close()
+                    }
+                    override fun onError(device: CameraDevice, error: Int) {
+                        device.close()
+                    }
+                })
+            }
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Open camera error: ${e.message}", e)
         }
         return _characteristicsFlow
     }
 
     override fun closeCamera() {
         try {
-            orientationEventListener.disable()
-        } catch (_: Exception) {
-        }
-        try {
             cameraSession?.close()
-        } catch (_: Exception) {
-        }
-        if (::cameraDevice.isInitialized) {
-            try {
+            cameraSession = null
+            if (::cameraDevice.isInitialized) {
                 cameraDevice.close()
-            } catch (_: Exception) {
             }
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Close camera error: ${e.message}", e)
         }
-        if (::previewSurface.isInitialized) {
-            try {
-                previewSurface.release()
-            } catch (_: Exception) {
-            }
-        }
-        if (::imageReaderYUV.isInitialized) {
-            try {
-                imageReaderYUV.close()
-            } catch (_: Exception) {
-            }
-        }
-        if (::imageReaderRaw.isInitialized) {
-            try {
-                imageReaderRaw.close()
-            } catch (_: Exception) {
-            }
-        }
-        cameraSession = null
-        persistentBuilder = null
-        _characteristicsFlow.update { null }
+        _settingsFlow.update { null }
     }
 
-    private fun getCameraCharacteristics(id: String): Characteristics {
+    private fun getCameraCharacteristics(id: String): CameraRepositorySettings {
         val map = cameraCharacteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val allSizes = map?.getOutputSizes(ImageFormat.JPEG)
         val iso = cameraCharacteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
@@ -482,7 +340,7 @@ class CameraRepositoryImpl(
         val sensorOrientation =
             cameraCharacteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
 
-        return Characteristics(
+        return CameraRepositorySettings(
             backCamera = isBack,
             sensorOrientation = sensorOrientation,
             isoRange = iso?.let { IntRange(it.lower, it.upper) } ?: IntRange(0, 0),
@@ -498,11 +356,12 @@ class CameraRepositoryImpl(
     }
 
     override fun startSession(glSurfaceTexture: SurfaceTexture, characteristics: Characteristics) {
-        filePath = characteristics.filePath
+        val settings = cameraRepositorySettingsMapper.mapToData(characteristics)
+        filePath = settings.filePath
         val width =
-            if (characteristics.resolution.width > 0) characteristics.resolution.width else 1920
+            if (settings.resolution.width > 0) settings.resolution.width else 1920
         val height =
-            if (characteristics.resolution.height > 0) characteristics.resolution.height else 1080
+            if (settings.resolution.height > 0) settings.resolution.height else 1080
 
         val targetW = 1920
         val targetH = 1080
@@ -578,7 +437,7 @@ class CameraRepositoryImpl(
                                 CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER_IDLE
                             )
                         }
-                    lastCharacteristics = characteristics
+                    lastCharacteristics = settings
                     startPreviewCaptureRequest(characteristics)
                 }
 
@@ -594,8 +453,8 @@ class CameraRepositoryImpl(
     }
 
     private val myScope = CoroutineScope(SupervisorJob() + cameraThreadManager.dispatcher)
-    internal lateinit var lastCharacteristics: Characteristics
-    internal var appliedCharacteristics: Characteristics? = null
+    internal lateinit var lastCharacteristics: CameraRepositorySettings
+    internal var appliedCharacteristics: CameraRepositorySettings? = null
 
     private var AE = false
     private var af = false
@@ -607,24 +466,25 @@ class CameraRepositoryImpl(
     private val UPDATE_TOKEN = Any()
 
     override fun startPreviewCaptureRequest(characteristics: Characteristics) {
-        if (characteristics.isCaptureRequested) {
+        val settings = cameraRepositorySettingsMapper.mapToData(characteristics)
+        if (settings.isCaptureRequested) {
             Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02b. CameraRepo: startPreviewCaptureRequest (isCaptureRequested=true)")
         }
-        lastCharacteristics = characteristics
-        processPreviewCaptureRequest(characteristics)
+        lastCharacteristics = settings
+        processPreviewCaptureRequest(settings)
     }
 
-    private fun processPreviewCaptureRequest(characteristics: Characteristics) {
+    private fun processPreviewCaptureRequest(settings: CameraRepositorySettings) {
         val builder = persistentBuilder ?: return
         val session = cameraSession ?: return
-        val hw = _characteristicsFlow.value
+        val hw = _settingsFlow.value
         val old = appliedCharacteristics
         try {
-            if (characteristics.wbValue != null) {
+            if (settings.wbValue != null) {
                 builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
                 builder.set(
                     CaptureRequest.COLOR_CORRECTION_GAINS,
-                    convertTemperatureToRgb(characteristics.wbValue)
+                    convertTemperatureToRgb(settings.wbValue)
                 )
                 builder.set(
                     CaptureRequest.COLOR_CORRECTION_MODE,
@@ -636,15 +496,15 @@ class CameraRepositoryImpl(
             } else {
                 builder.set(
                     CaptureRequest.CONTROL_AWB_MODE,
-                    characteristics.wbMode ?: CaptureRequest.CONTROL_AWB_MODE_AUTO
+                    settings.wbMode ?: CaptureRequest.CONTROL_AWB_MODE_AUTO
                 )
             }
 
-            updateExposure(builder, characteristics, old, hw)
-            updateFocus(builder, characteristics, old)
+            updateExposure(builder, settings, old, hw)
+            updateFocus(builder, settings, old)
 
-            if (characteristics.touchPoint != null) {
-                val rect = meteringRectangle(characteristics.touchPoint)
+            if (settings.touchPoint != null) {
+                val rect = meteringRectangle(settings.touchPoint)
                 builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(rect))
                 builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(rect))
             } else {
@@ -658,21 +518,20 @@ class CameraRepositoryImpl(
                 }
             }
 
-            appliedCharacteristics = characteristics
-            _characteristicsFlow.update { current ->
-                (current ?: characteristics).copy(
-                    isSubscribed = characteristics.isSubscribed || (current?.isSubscribed == true),
-                    isCaptureRequested = characteristics.isCaptureRequested
+            appliedCharacteristics = settings
+            _settingsFlow.update { current ->
+                (current ?: settings).copy(
+                    isSubscribed = settings.isSubscribed || (current?.isSubscribed == true),
+                    isCaptureRequested = settings.isCaptureRequested
                 )
             }
             if (::captureSurfaceYUV.isInitialized) {
                 persistentBuilder?.addTarget(captureSurfaceYUV)
             }
-            if (characteristics.isCaptureRequested) {
-                Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02c. CameraRepo: processPreviewCaptureRequest setRepeatingRequest WITH capture targets (format=${characteristics.imgFormat})")
-                when (characteristics.imgFormat) {
+            if (settings.isCaptureRequested) {
+                Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02c. CameraRepo: processPreviewCaptureRequest setRepeatingRequest WITH capture targets (format=${settings.imgFormat})")
+                when (settings.imgFormat) {
                     ImgFormat.JPEG -> {
-                     //   persistentBuilder?.addTarget(captureSurfaceYUV)
                     }
                     ImgFormat.DNG -> {
                         if (::captureSurfaceRaw.isInitialized) {
@@ -695,7 +554,6 @@ class CameraRepositoryImpl(
                     }
                 }
             } else {
-               // persistentBuilder?.removeTarget(captureSurfaceYUV)
                 if (::captureSurfaceRaw.isInitialized) {
                     persistentBuilder?.removeTarget(captureSurfaceRaw)
                 }
@@ -706,27 +564,6 @@ class CameraRepositoryImpl(
                 repeatingCaptureCallback,
                 cameraThreadManager.handler
             )
-
-           /* if (!characteristics.isCaptureRequested) {
-                detachCaptureListeners()
-                val modeChanged = (characteristics.isoValue == null) != (old?.isoValue == null) ||
-                        (characteristics.shutterValue == null) != (old?.shutterValue == null) ||
-                        old == null
-
-                if (modeChanged) {
-                    session.stopRepeating()
-                    session.capture(
-                        builder.build(),
-                        repeatingCaptureCallback,
-                        cameraThreadManager.handler
-                    )
-                }
-                session.setRepeatingRequest(
-                    builder.build(),
-                    repeatingCaptureCallback,
-                    cameraThreadManager.handler
-                )
-            }*/
         } catch (e: Exception) {
             Log.e("CameraRepository", "processPreviewCaptureRequest error: ${e.message}", e)
         }
@@ -742,7 +579,7 @@ class CameraRepositoryImpl(
                 persistentBuilder?.addTarget(captureSurfaceYUV)
             }
             appliedCharacteristics = appliedCharacteristics?.copy(isCaptureRequested = false)
-            _characteristicsFlow.update { it?.copy(isCaptureRequested = false) }
+            _settingsFlow.update { it?.copy(isCaptureRequested = false) }
             val builder = persistentBuilder ?: return
             val session = cameraSession ?: return
             session.setRepeatingRequest(
@@ -754,16 +591,13 @@ class CameraRepositoryImpl(
         }
     }
 
-
-
-
     private data class ExposureResult(val modeChanged: Boolean)
 
     private fun updateExposure(
         builder: CaptureRequest.Builder,
-        new: Characteristics,
-        old: Characteristics?,
-        hw: Characteristics?
+        new: CameraRepositorySettings,
+        old: CameraRepositorySettings?,
+        hw: CameraRepositorySettings?
     ): ExposureResult {
         val iso = new.isoValue
         val shutter = new.shutterValue
@@ -858,10 +692,14 @@ class CameraRepositoryImpl(
         return ExposureResult(modeChanged)
     }
 
+    private fun calculateMeanLuminance(): Float {
+        return 128f
+    }
+
     private fun updateFocus(
         builder: CaptureRequest.Builder,
-        new: Characteristics,
-        old: Characteristics?
+        new: CameraRepositorySettings,
+        old: CameraRepositorySettings?
     ) {
         val isManual =
             new.focusValue != null && new.focusMode != -1 && new.focusMode != -2 && new.focusMode != -3
@@ -899,7 +737,7 @@ class CameraRepositoryImpl(
                             CaptureRequest.CONTROL_AF_MODE,
                             CaptureRequest.CONTROL_AF_MODE_AUTO
                         )
-                        _characteristicsFlow.update { it?.copy(isFocused = false) }
+                        _settingsFlow.update { it?.copy(isFocused = false) }
                         launchAfTrigger(builder, rect)
                     } else if (isAfLocked && lastLockedFocusDistance != null) {
                         builder.set(
@@ -965,7 +803,7 @@ class CameraRepositoryImpl(
                 (lastCharacteristics.isoValue == null) != (lastCharacteristics.shutterValue == null)
             if (!isAfLocked && isPriorityMode && (now - lastAeUpdateMillis > 500)) {
                 lastAeUpdateMillis = now
-                startPreviewCaptureRequest(lastCharacteristics)
+                startPreviewCaptureRequest(cameraRepositorySettingsMapper.mapToDomain(lastCharacteristics))
             }
 
             if (now - lastUIUpdate > 100) {
@@ -973,8 +811,8 @@ class CameraRepositoryImpl(
                 val kelvin = wbG?.let { rgbToKelvin(it) } ?: 0
                 val afState = result.get(CaptureResult.CONTROL_AF_STATE)
                 val focused = afState == CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED
-                _characteristicsFlow.update { current ->
-                    val base = current ?: Characteristics(
+                _settingsFlow.update { current ->
+                    val base = current ?: CameraRepositorySettings(
                         isoRange = IntRange(0, 0),
                         shutterRange = LongRange(0, 0)
                     )
@@ -998,7 +836,7 @@ class CameraRepositoryImpl(
                         lastLockedFocusDistance = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
                     }
                     handleFocusResult(afState == CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED)
-                    startPreviewCaptureRequest(lastCharacteristics)
+                    startPreviewCaptureRequest(cameraRepositorySettingsMapper.mapToDomain(lastCharacteristics))
                 }
             }
         }

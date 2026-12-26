@@ -2,7 +2,7 @@ package com.yes.camera.domain.usecase
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.usecase.OpenCameraUseCase.Params

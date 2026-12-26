@@ -1,13 +1,8 @@
 package com.yes.camera.data.repository
 
 import android.location.Location
+import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.utils.CameraLocationProvider
-
-interface LocationRepository {
-    fun getCurrentLocation(): Location?
-    fun startTracking()
-    fun stopTracking()
-}
 
 class LocationRepositoryImpl(
     private val cameraLocationProvider: CameraLocationProvider

@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.yes.camera.data.mapper.CameraSettingsMapper
+import com.yes.camera.data.model.CameraSettingsData
 import com.yes.camera.data.repository.SettingsRepository.PreferencesKeys.BACKCAMERA
 import com.yes.camera.data.repository.SettingsRepository.PreferencesKeys.FILEPATH
 import com.yes.camera.data.repository.SettingsRepository.PreferencesKeys.FOCUSMODE
@@ -25,13 +27,12 @@ import com.yes.shared.data.dataSource.SettingsDataSource
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.ImgFormat
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.io.File
 
 class SettingsRepository(
-    private val settingsDataSource: SettingsDataSource
+    private val settingsDataSource: SettingsDataSource,
+    private val mapper: CameraSettingsMapper = CameraSettingsMapper()
 ) {
     object PreferencesKeys {
         val BACKCAMERA = booleanPreferencesKey("backCamera")
@@ -123,16 +124,16 @@ class SettingsRepository(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).absolutePath
     }
 
-    suspend fun setCharacteristics(characteristics: Characteristics) {
+    suspend fun setSettings(settings: CameraSettingsData) {
         settingsDataSource.edit { preferences ->
-            if (characteristics.isoValue != null) preferences[ISOVALUE] = characteristics.isoValue else preferences.remove(ISOVALUE)
-            if (characteristics.shutterValue != null) preferences[SHUTTERVALUE] = characteristics.shutterValue else preferences.remove(SHUTTERVALUE)
-            if (characteristics.wbValue != null) preferences[WBVALUE] = characteristics.wbValue else preferences.remove(WBVALUE)
-            if (characteristics.wbMode != null) preferences[WBMODE] = characteristics.wbMode else preferences.remove(WBMODE)
-            if (characteristics.focusValue != null) preferences[FOCUSVALUE] = characteristics.focusValue else preferences.remove(FOCUSVALUE)
-            if (characteristics.focusMode != null) preferences[FOCUSMODE] = characteristics.focusMode else preferences.remove(FOCUSMODE)
-            if (characteristics.touchPoint != null) {
-                preferences[TOUCHPOINT] = characteristics.touchPoint.joinToString(",")
+            if (settings.isoValue != null) preferences[ISOVALUE] = settings.isoValue else preferences.remove(ISOVALUE)
+            if (settings.shutterValue != null) preferences[SHUTTERVALUE] = settings.shutterValue else preferences.remove(SHUTTERVALUE)
+            if (settings.wbValue != null) preferences[WBVALUE] = settings.wbValue else preferences.remove(WBVALUE)
+            if (settings.wbMode != null) preferences[WBMODE] = settings.wbMode else preferences.remove(WBMODE)
+            if (settings.focusValue != null) preferences[FOCUSVALUE] = settings.focusValue else preferences.remove(FOCUSVALUE)
+            if (settings.focusMode != null) preferences[FOCUSMODE] = settings.focusMode else preferences.remove(FOCUSMODE)
+            if (settings.touchPoint != null) {
+                preferences[TOUCHPOINT] = settings.touchPoint.joinToString(",")
             } else {
                 preferences.remove(TOUCHPOINT)
             }
@@ -163,16 +164,16 @@ class SettingsRepository(
         return settingsDataSource.subscribe(PreferencesKeys.SUPPORTS_RAW, null)
     }
 
-    suspend fun getCharacteristics(): Characteristics {
-        return Characteristics(
-            backCamera = getBackCamera(),
+    suspend fun getSettings(): CameraSettingsData {
+        return CameraSettingsData(
+            backCamera = getBackCamera() ?: true,
             isoValue = getIsoValue(),
             shutterValue = getShutterValue(),
             wbValue = getWbValue(),
             wbMode = getWbMode(),
             focusValue = getFocusValue(),
             focusMode = getFocusMode(),
-            fullscreen = getFullScreen(),
+            fullscreen = getFullScreen() ?: false,
             resolution = getResolutionValue() ?: Dimensions(0, 0),
             imgFormat = getImgFormat(),
             supportsRaw = getSupportsRaw() == true,
@@ -181,13 +182,11 @@ class SettingsRepository(
             externalFlash = getExternalFlash() == true,
             externalFlashPower = getExternalFlashPower() ?: 24,
             histogramEnabled = getHistogramEnabled() == true,
-            filePath = getFilePath() ?: run {
-                throw IllegalArgumentException("Filepath must not be null")
-            }
+            filePath = getFilePath() ?: defaultDcimPath
         )
     }
 
-    fun subscribeSettings(): Flow<Characteristics> {
+    fun subscribeSettingsData(): Flow<CameraSettingsData> {
         return settingsDataSource.subscribePreferences { prefs ->
             val formatStr = prefs[PreferencesKeys.IMGFORMAT] ?: "jpeg"
             val imgFormat = when (formatStr.lowercase()) {
@@ -204,7 +203,7 @@ class SettingsRepository(
                     if (width != null && height != null) Dimensions(width, height) else null
                 } ?: Dimensions(0, 0)
 
-            Characteristics(
+            CameraSettingsData(
                 backCamera = prefs[BACKCAMERA] ?: true,
                 fullscreen = prefs[FULLSCREEN] ?: false,
                 resolution = resolution,
@@ -224,6 +223,19 @@ class SettingsRepository(
                 filePath = prefs[FILEPATH] ?: defaultDcimPath
             )
         }
+    }
+
+    // Domain methods mapping via CameraSettingsMapper (used exclusively in repository)
+    suspend fun getCharacteristics(): Characteristics {
+        return mapper.mapToDomain(getSettings())
+    }
+
+    suspend fun setCharacteristics(characteristics: Characteristics) {
+        setSettings(mapper.mapToData(characteristics))
+    }
+
+    fun subscribeSettings(): Flow<Characteristics> {
+        return subscribeSettingsData().map { mapper.mapToDomain(it) }
     }
 
     fun subscribeIsoValue(): Flow<Int?> = settingsDataSource.subscribe(ISOVALUE, null)

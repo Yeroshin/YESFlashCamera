@@ -4,7 +4,7 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.util.Log
-import com.yes.camera.data.repository.CameraRepository
+import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.domain.model.CaptureEvent
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.domain.UseCase

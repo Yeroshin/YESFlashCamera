@@ -4,9 +4,10 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
-import com.yes.camera.data.repository.CameraRepository
-import com.yes.camera.data.repository.ImageStorageRepository
-import com.yes.camera.data.repository.LocationRepository
+import com.yes.camera.data.mapper.CameraSettingsMapper
+import com.yes.camera.domain.repository.CameraRepository
+import com.yes.camera.domain.repository.ImageStorageRepository
+import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
@@ -21,8 +22,9 @@ class SetInputCharacteristicsUseCase(
     private val settingsRepository: SettingsRepository,
     private val imageStorageRepository: ImageStorageRepository,
     private val locationRepository: LocationRepository,
+    private val externalFlashDetectionHandler: ExternalFlashDetectionHandler,
     private val cameraMapper: CameraMapper = CameraMapper(),
-    private val externalFlashDetectionHandler: ExternalFlashDetectionHandler
+    private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper()
 ) : UseCase<SetInputCharacteristicsUseCase.Params, Unit>(dispatcher) {
 
     private val LOG_TAG = "TIMING_CAPTURE"
@@ -79,7 +81,7 @@ class SetInputCharacteristicsUseCase(
                     Log.d(LOG_TAG, "[+${ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
                 }
 
-                settingsRepository.setCharacteristics(params.characteristics.copy(isCaptureRequested = false))
+                settingsRepository.setSettings(cameraSettingsMapper.mapToData(params.characteristics.copy(isCaptureRequested = false)))
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Error in capture flow subscription: ${e.message}", e)
             } finally {
@@ -88,7 +90,7 @@ class SetInputCharacteristicsUseCase(
                 }
             }
         } else {
-            settingsRepository.setCharacteristics(params.characteristics.copy(isCaptureRequested = false))
+            settingsRepository.setSettings(cameraSettingsMapper.mapToData(params.characteristics.copy(isCaptureRequested = false)))
             cameraRepository.removeRenderTargets()
         }
     }
