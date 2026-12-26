@@ -11,6 +11,7 @@ import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
+import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -32,7 +33,9 @@ class SetInputCharacteristicsUseCase(
     // Мгновенная часть: Камера
     override fun runSync(params: Params) {
         if (params.characteristics.isCaptureRequested) {
-            Log.d(LOG_TAG, "[T=${System.currentTimeMillis()}ms] 02. SetInputCharacteristicsUC.runSync: starting preview capture request")
+            val clickTime = CaptureTimingTracker.captureClickTime
+            val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+            Log.d(LOG_TAG, "[+$elapsed ms] 02. SetInputCharacteristicsUC.runSync: starting preview capture request")
         }
         cameraRepository.startPreviewCaptureRequest(params.characteristics)
     }
@@ -41,7 +44,9 @@ class SetInputCharacteristicsUseCase(
     override suspend fun run(params: Params) {
         val ucStartTime = System.currentTimeMillis()
         if (params.characteristics.isCaptureRequested) {
-            Log.d(LOG_TAG, "[T=$ucStartTime] 03. SetInputCharacteristicsUC.run: starting capture flow")
+            val clickTime = CaptureTimingTracker.captureClickTime
+            val elapsedFromClick = if (clickTime > 0) ucStartTime - clickTime else 0
+            Log.d(LOG_TAG, "[+$elapsedFromClick ms] 03. SetInputCharacteristicsUC.run: starting capture flow")
             
             val effectiveCharacteristics = params.characteristics
 
@@ -49,23 +54,27 @@ class SetInputCharacteristicsUseCase(
                 if (effectiveCharacteristics.externalFlash) {
                     externalFlashDetectionHandler.handleExternalFlash(effectiveCharacteristics)
                 } else {
-                    Log.d(LOG_TAG, "[+${System.currentTimeMillis() - ucStartTime}ms] 05. SetInputCharacteristicsUC: subscribing to photo flow...")
+                    val subStartFromClick = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+                    Log.d(LOG_TAG, "[+$subStartFromClick ms] 05. SetInputCharacteristicsUC: subscribing to photo flow...")
                     val subWaitStart = System.currentTimeMillis()
                     val photoData = cameraRepository.subscribeCapturedPhotoFlow().first()
                     val subWaitEnd = System.currentTimeMillis()
-                    Log.d(LOG_TAG, "[+${subWaitEnd - ucStartTime}ms (wait for frame took ${subWaitEnd - subWaitStart}ms)] 07. SetInputCharacteristicsUC: photoData received from flow!")
+                    val recvFromClick = if (clickTime > 0) subWaitEnd - clickTime else 0
+                    Log.d(LOG_TAG, "[+$recvFromClick ms (wait for frame took ${subWaitEnd - subWaitStart}ms)] 07. SetInputCharacteristicsUC: photoData received from flow!")
 
                     val fastPreviewStart = System.currentTimeMillis()
                     emitFastPreviewBitmap(photoData)
                     val fastPreviewEnd = System.currentTimeMillis()
-                    Log.d(LOG_TAG, "[+${fastPreviewEnd - ucStartTime}ms (fast preview took ${fastPreviewEnd - fastPreviewStart}ms)] 07b. SetInputCharacteristicsUC: fast preview emitted to UI!")
+                    val fastEmittedFromClick = if (clickTime > 0) fastPreviewEnd - clickTime else 0
+                    Log.d(LOG_TAG, "[+$fastEmittedFromClick ms (fast preview took ${fastPreviewEnd - fastPreviewStart}ms)] 07b. SetInputCharacteristicsUC: fast preview emitted to UI!")
 
                     cameraRepository.removeRenderTargets()
 
                     val processStart = System.currentTimeMillis()
                     val processedPhoto = processPhotoData(photoData)
                     val processEnd = System.currentTimeMillis()
-                    Log.d(LOG_TAG, "[+${processEnd - ucStartTime}ms (YUV->JPEG/location took ${processEnd - processStart}ms)] 08. SetInputCharacteristicsUC: processPhotoData completed")
+                    val processFromClick = if (clickTime > 0) processEnd - clickTime else 0
+                    Log.d(LOG_TAG, "[+$processFromClick ms (YUV->JPEG/location took ${processEnd - processStart}ms)] 08. SetInputCharacteristicsUC: processPhotoData completed")
 
                     val saveStart = System.currentTimeMillis()
                     val savedUri = saveCapturedPhotoDirectly(
@@ -74,11 +83,13 @@ class SetInputCharacteristicsUseCase(
                         isSubscribed = params.characteristics.isSubscribed
                     )
                     val saveEnd = System.currentTimeMillis()
-                    Log.d(LOG_TAG, "[+${saveEnd - ucStartTime}ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!")
+                    val saveFromClick = if (clickTime > 0) saveEnd - clickTime else 0
+                    Log.d(LOG_TAG, "[+$saveFromClick ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!")
 
                     val previewStart = System.currentTimeMillis()
                     emitPreviewBitmap(processedPhoto, savedUri)
-                    Log.d(LOG_TAG, "[+${ucStartTime}ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
+                    val previewEndFromClick = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+                    Log.d(LOG_TAG, "[+$previewEndFromClick ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
                 }
 
                 settingsRepository.setSettings(cameraSettingsMapper.mapToData(params.characteristics.copy(isCaptureRequested = false)))

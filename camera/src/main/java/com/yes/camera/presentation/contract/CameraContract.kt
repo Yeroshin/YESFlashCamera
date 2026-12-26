@@ -8,6 +8,11 @@ import com.yes.camera.presentation.model.SettingsItem
 import com.yes.shared.presentation.vm.BaseViewModel.*
 import kotlinx.coroutines.flow.StateFlow
 
+object CaptureTimingTracker {
+    @Volatile
+    var captureClickTime: Long = 0L
+}
+
 class CameraContract {
     sealed class Event : UiEvent {
         data object OnGetOffers : Event()

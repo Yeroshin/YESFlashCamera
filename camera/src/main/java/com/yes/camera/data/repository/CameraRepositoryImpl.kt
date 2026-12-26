@@ -46,6 +46,7 @@ import com.yes.camera.data.repository.AutoExposure.getShutterPriorityWithClassic
 import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.RawFrame
+import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
@@ -178,6 +179,12 @@ class CameraRepositoryImpl(
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         val image = reader.acquireLatestImage() ?: return@OnImageAvailableListener
         try {
+            val settings = appliedCharacteristics ?: _settingsFlow.value
+            if (settings?.isCaptureRequested == true) {
+                val clickTime = CaptureTimingTracker.captureClickTime
+                val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+                Log.d("TIMING_CAPTURE", "[+$elapsed ms] 06a. CameraRepo: YUV frame available from sensor (ImageReader)")
+            }
             lastYuvWidth = image.width
             lastYuvHeight = image.height
             lastYuvBytes = cameraMapper.extractYuvBytes(image)
@@ -193,7 +200,9 @@ class CameraRepositoryImpl(
         val emitTime = System.currentTimeMillis()
         val settings = appliedCharacteristics ?: _settingsFlow.value ?: return
         if (settings.isCaptureRequested) {
-            Log.d("TIMING_CAPTURE", "[T=$emitTime] 06b. CameraRepo: emitting CapturedPhotoData to _capturedPhotoFlow")
+            val clickTime = CaptureTimingTracker.captureClickTime
+            val elapsed = if (clickTime > 0) emitTime - clickTime else 0
+            Log.d("TIMING_CAPTURE", "[+$elapsed ms] 06b. CameraRepo: emitting CapturedPhotoData to _capturedPhotoFlow")
         }
         val savePath = settings.filePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = settings.imgFormat
@@ -468,7 +477,9 @@ class CameraRepositoryImpl(
     override fun startPreviewCaptureRequest(characteristics: Characteristics) {
         val settings = cameraRepositorySettingsMapper.mapToData(characteristics)
         if (settings.isCaptureRequested) {
-            Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] 02b. CameraRepo: startPreviewCaptureRequest (isCaptureRequested=true)")
+            val clickTime = CaptureTimingTracker.captureClickTime
+            val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+            Log.d("TIMING_CAPTURE", "[+$elapsed ms] 02b. CameraRepo: startPreviewCaptureRequest (isCaptureRequested=true)")
         }
         lastCharacteristics = settings
         processPreviewCaptureRequest(settings)

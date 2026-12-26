@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.OrientationEventListener
 import kotlinx.coroutines.Job
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,6 +41,7 @@ import com.yes.camera.R
 import com.yes.camera.presentation.model.*
 import android.graphics.Bitmap
 import android.content.res.Configuration
+import android.graphics.Matrix
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.camera.presentation.ui.adapter.TextSelectorContent
 import com.yes.camera.presentation.ui.custom.compose.*
 import com.yes.camera.presentation.ui.custom.gles.GLRenderer
@@ -294,11 +297,47 @@ fun CameraScreenSuccess(
         ) {
             // Превью камеры
         }
-        characteristics.capturedBitmap?.let { bitmap ->
-            var visible by remember(bitmap) { mutableStateOf(true) }
-            var animationStarted by remember(bitmap) { mutableStateOf(false) }
+        characteristics.capturedBitmap?.let { rawBitmap ->
+            var visible by remember(rawBitmap) { mutableStateOf(true) }
+            var animationStarted by remember(rawBitmap) { mutableStateOf(false) }
 
-            LaunchedEffect(bitmap) {
+            val previewRotationDegrees = remember(layoutOrientation, characteristics.sensorOrientation, characteristics.backCamera) {
+                val deviceDegrees = when (layoutOrientation) {
+                    LayoutOrientation.PORTRAIT -> 0
+                    LayoutOrientation.LANDSCAPE_LEFT -> 90
+                    LayoutOrientation.REVERSE_PORTRAIT -> 180
+                    LayoutOrientation.LANDSCAPE_RIGHT -> 270
+                }
+                val sensor = characteristics.sensorOrientation
+                if (characteristics.backCamera) {
+                    (sensor - deviceDegrees + 360) % 360
+                } else {
+                    (sensor + deviceDegrees) % 360
+                }
+            }
+
+            val bitmap = remember(rawBitmap, previewRotationDegrees, characteristics.backCamera) {
+                if (previewRotationDegrees == 0 && characteristics.backCamera) {
+                    rawBitmap
+                } else {
+                    try {
+                        val matrix = Matrix().apply {
+                            postRotate(previewRotationDegrees.toFloat())
+                            if (!characteristics.backCamera) {
+                                postScale(-1f, 1f)
+                            }
+                        }
+                        Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+                    } catch (e: Exception) {
+                        rawBitmap
+                    }
+                }
+            }
+
+            LaunchedEffect(rawBitmap) {
+                val renderTime = System.currentTimeMillis()
+                val elapsed = if (CaptureTimingTracker.captureClickTime > 0) renderTime - CaptureTimingTracker.captureClickTime else -1
+                Log.d("TIMING_CAPTURE", "=== [+$elapsed ms | $renderTime] 09. UI: Captured preview displayed to user! TOTAL LATENCY: ${elapsed}ms ===")
                 animationStarted = false
                 visible = true
                 delay(50.milliseconds)
@@ -510,6 +549,9 @@ fun CameraScreenSuccess(
                 },
                 onValueIndexChanged = { index: Int, newValue: String?, isUserAction: Boolean ->
                     if (isUserAction || isAutoForCategory || characteristics.selectedCategory == SettingsItem.MAGNIFIER) {
+                        if (characteristics.selectedCategory == SettingsItem.SHUTTER && newValue != null) {
+                            Log.d("TIMING_CAPTURE", "[T=${System.currentTimeMillis()}ms] UI: User changed shutter speed to $newValue")
+                        }
                         val updated = when (characteristics.selectedCategory) {
                             SettingsItem.SHUTTER -> characteristics.copy(isShutterAuto = false, shutterValue = newValue, shutterPosition = index, isSubscribed = isSubscribed)
                             SettingsItem.ISO -> characteristics.copy(isIsoAuto = false, isoValue = newValue, isoPosition = index, isSubscribed = isSubscribed)
@@ -648,15 +690,19 @@ fun CameraScreenSuccess(
                                         cameraShutterFraction.snapTo(0f)
                                         cameraShutterFraction.animateTo(0.5f, tween(120))
                                         cameraShutterFraction.animateTo(0f, tween(120))
+                                        CaptureTimingTracker.captureClickTime = System.currentTimeMillis()
+                                        Log.d("TIMING_CAPTURE", "[T=0ms | ${CaptureTimingTracker.captureClickTime}] 00. UI: Shutter button clicked (Self-Timer finished)")
                                         onSingleCapture(isSubscribed)
                                     }
                                 } else {
+                                    CaptureTimingTracker.captureClickTime = System.currentTimeMillis()
+                                    Log.d("TIMING_CAPTURE", "[T=0ms | ${CaptureTimingTracker.captureClickTime}] 00. UI: Shutter button clicked")
                                     scope.launch {
                                         cameraShutterFraction.snapTo(0f)
                                         cameraShutterFraction.animateTo(0.5f, tween(120))
                                         cameraShutterFraction.animateTo(0f, tween(120))
                                     }
-                                 //   onSingleCapture(isSubscribed)
+                                    onSingleCapture(isSubscribed)
                                 }
                             }
                         }

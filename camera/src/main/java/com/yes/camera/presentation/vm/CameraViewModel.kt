@@ -17,6 +17,7 @@ import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
 import com.yes.camera.domain.usecase.SubscribeCameraSettingsUseCase
 import com.yes.camera.domain.usecase.SubscribeCapturedPhotoUseCase
 import com.yes.camera.presentation.contract.CameraContract.*
+import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.camera.presentation.mapper.MapperUI
 import com.yes.camera.presentation.model.CharacteristicsUI
 import com.yes.shared.presentation.vm.BaseDependency
@@ -137,8 +138,9 @@ class CameraViewModel(
     }
 
     private fun performSingleCapture(isSubscribed: Boolean) {
-        val startTime = System.currentTimeMillis()
-        Log.d("TIMING_CAPTURE", "[T=0ms | $startTime] 01. CameraVM: performSingleCapture triggered (isSubscribed=$isSubscribed)")
+        val clickTime = CaptureTimingTracker.captureClickTime
+        val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+        Log.d("TIMING_CAPTURE", "[+$elapsed ms] 01. CameraVM: performSingleCapture triggered (isSubscribed=$isSubscribed)")
         val captureCharacteristics = _characteristicsInternal.value.copy(
             isCaptureRequested = true,
             isSubscribed = isSubscribed
@@ -147,7 +149,10 @@ class CameraViewModel(
         val domainModel = mapper.map(captureCharacteristics)
         launchHybridUseCase(
             onError = { Log.e(TAG, "Single capture error: ${it.message}") },
-            onComplete = { Log.d("TIMING_CAPTURE", "[+${System.currentTimeMillis() - startTime}ms] Single capture sequence completed") },
+            onComplete = {
+                val completeElapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+                Log.d("TIMING_CAPTURE", "[+$completeElapsed ms] Single capture UseCase launch completed")
+            },
             block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
         )
     }
