@@ -318,6 +318,7 @@ class MapperUI(
 
             resolution = hardwareMapped.resolution,
             aspectRatio = hardwareMapped.aspectRatio,
+            fullScreen = hardwareMapped.fullScreen,
             imgFormat = hardwareMapped.imgFormat,
             gridEnabled = hardwareMapped.gridEnabled,
             saveLocation = hardwareMapped.saveLocation,

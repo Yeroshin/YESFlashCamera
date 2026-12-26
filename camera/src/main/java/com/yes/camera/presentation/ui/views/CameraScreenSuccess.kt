@@ -543,14 +543,12 @@ fun CameraScreenSuccess(
                             modifier = Modifier
                                 .size(AppTheme.dimens.iconLarge)
                                 .graphicsLayer { rotationZ = bottomRotation },
-                            resId = R.drawable.settings,
-                            vectorColor = AppTheme.colors.iconPrimary,
+                            resId = R.drawable.timer,
+                            vectorColor = if (characteristics.selfTimerEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
                             shadowColor = AppTheme.colors.shadow,
                             onClick = {
-                                closeScreenWithShutter(
-                                    onSettingsClick
-                                )
-
+                                val updated = characteristics.copy(selfTimerEnabled = !characteristics.selfTimerEnabled)
+                                onSetCharacteristic(updated)
                             }
                         )
                         VectorShadow(
@@ -583,12 +581,14 @@ fun CameraScreenSuccess(
                             modifier = Modifier
                                 .size(AppTheme.dimens.iconLarge)
                                 .graphicsLayer { rotationZ = bottomRotation },
-                            resId = R.drawable.timer,
-                            vectorColor = if (characteristics.selfTimerEnabled) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
+                            resId = R.drawable.settings,
+                            vectorColor = AppTheme.colors.iconPrimary,
                             shadowColor = AppTheme.colors.shadow,
                             onClick = {
-                                val updated = characteristics.copy(selfTimerEnabled = !characteristics.selfTimerEnabled)
-                                onSetCharacteristic(updated)
+                                closeScreenWithShutter(
+                                    onSettingsClick
+                                )
+
                             }
                         )
                     }
@@ -656,16 +656,13 @@ fun CameraScreenSuccess(
                                         cameraShutterFraction.animateTo(0.5f, tween(120))
                                         cameraShutterFraction.animateTo(0f, tween(120))
                                     }
-                                    onSingleCapture(isSubscribed)
+                                 //   onSingleCapture(isSubscribed)
                                 }
                             }
                         }
                     )
                 }
             }
-
-
-
         }
 
         selfTimerCountdown?.let { count ->
