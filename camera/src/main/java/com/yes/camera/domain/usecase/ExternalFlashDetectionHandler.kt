@@ -48,7 +48,6 @@ class ExternalFlashDetectionHandler(
                 val peakHandlingStart = System.currentTimeMillis()
                 val currentIsSubscribed = activeCharacteristics.isSubscribed
                 val photoData = mapRawFrameToPhotoData(bestFrame, activeCharacteristics)
-                emitPreviewBitmap(photoData, null)
                 val processedPhoto = processPhotoData(photoData)
 
                 var savedUri: Uri? = null

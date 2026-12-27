@@ -1,6 +1,9 @@
 package com.yes.camera.domain.usecase
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
@@ -15,6 +18,7 @@ import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import java.io.ByteArrayOutputStream
 
 @SuppressLint("NewApi")
 class SetInputCharacteristicsUseCase(
@@ -58,16 +62,8 @@ class SetInputCharacteristicsUseCase(
                     val recvFromClick = if (clickTime > 0) subWaitEnd - clickTime else 0
                     Log.d(LOG_TAG, "[+$recvFromClick ms (wait for frame took ${subWaitEnd - subWaitStart}ms)] 07. SetInputCharacteristicsUC: photoData received from flow!")
 
-                    val fastPreviewStart = System.currentTimeMillis()
-                    emitFastPreviewBitmap(photoData)
-                    val fastPreviewEnd = System.currentTimeMillis()
-                    val fastEmittedFromClick = if (clickTime > 0) fastPreviewEnd - clickTime else 0
-                    Log.d(LOG_TAG, "[+$fastEmittedFromClick ms (fast preview took ${fastPreviewEnd - fastPreviewStart}ms)] 07b. SetInputCharacteristicsUC: fast preview emitted to UI!")
-
-                    cameraRepository.removeRenderTargets()
-
                     val processStart = System.currentTimeMillis()
-                    val processedPhoto = processPhotoData(photoData)
+                    val processedPhoto = processPhotoData(photoData, effectiveCharacteristics)
                     val processEnd = System.currentTimeMillis()
                     val processFromClick = if (clickTime > 0) processEnd - clickTime else 0
                     Log.d(LOG_TAG, "[+$processFromClick ms (YUV->JPEG/location took ${processEnd - processStart}ms)] 08. SetInputCharacteristicsUC: processPhotoData completed")
@@ -83,7 +79,7 @@ class SetInputCharacteristicsUseCase(
                     Log.d(LOG_TAG, "[+$saveFromClick ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!")
 
                     val previewStart = System.currentTimeMillis()
-                    emitPreviewBitmap(processedPhoto, savedUri)
+                    emitPreviewBitmap(processedPhoto, savedUri, effectiveCharacteristics)
                     val previewEndFromClick = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
                     Log.d(LOG_TAG, "[+$previewEndFromClick ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
                 }
@@ -91,46 +87,60 @@ class SetInputCharacteristicsUseCase(
                 settingsRepository.setSettings(cameraSettingsMapper.mapToData(params.characteristics.copy(isCaptureRequested = false)))
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Error in capture flow subscription: ${e.message}", e)
-            } finally {
-                if (!effectiveCharacteristics.externalFlash) {
-                    cameraRepository.removeRenderTargets()
-                }
             }
         } else {
             settingsRepository.setSettings(cameraSettingsMapper.mapToData(params.characteristics.copy(isCaptureRequested = false)))
-            cameraRepository.removeRenderTargets()
         }
     }
 
-    private fun emitFastPreviewBitmap(photoData: CapturedPhotoData) {
-        val fastJpegBytes = photoData.jpegBytes ?: if (photoData.yuvBytes != null && photoData.rawWidth > 0 && photoData.rawHeight > 0) {
-            cameraMapper.convertYuvBytesToFastPreviewJpeg(photoData.yuvBytes, photoData.rawWidth, photoData.rawHeight)
-        } else null
-        if (fastJpegBytes != null) {
-            val bitmap = cameraRepository.processCapturedBitmap(fastJpegBytes)
-            if (bitmap != null) {
-                cameraRepository.setCapturedBitmap(bitmap, null)
-            }
-        }
-    }
-
-    private fun emitPreviewBitmap(photoData: CapturedPhotoData, photoUri: Uri?) {
+    private fun emitPreviewBitmap(photoData: CapturedPhotoData, photoUri: Uri?, characteristics: Characteristics) {
         val bytes = photoData.jpegBytes ?: return
         val bitmap = cameraRepository.processCapturedBitmap(bytes)
         if (bitmap != null) {
-            cameraRepository.setCapturedBitmap(bitmap, photoUri?.toString())
+            val rotated = rotateBitmap(bitmap, characteristics.sensorOrientation, characteristics.backCamera ?: true)
+            cameraRepository.setCapturedBitmap(rotated, photoUri?.toString())
         }
     }
 
-    private fun processPhotoData(photoData: CapturedPhotoData): CapturedPhotoData {
+    private fun processPhotoData(photoData: CapturedPhotoData, characteristics: Characteristics): CapturedPhotoData {
         val location = if (photoData.saveLocation) locationRepository.getCurrentLocation() else null
-        val jpegBytes = photoData.jpegBytes ?: if (photoData.yuvBytes != null && photoData.rawWidth > 0 && photoData.rawHeight > 0) {
+        var jpegBytes = photoData.jpegBytes ?: if (photoData.yuvBytes != null && photoData.rawWidth > 0 && photoData.rawHeight > 0) {
             cameraMapper.convertYuvBytesToJpeg(photoData.yuvBytes, photoData.rawWidth, photoData.rawHeight)
         } else null
+
+        if (jpegBytes != null) {
+            val bitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+            if (bitmap != null) {
+                val rotated = rotateBitmap(bitmap, characteristics.sensorOrientation, characteristics.backCamera ?: true)
+                val stream = ByteArrayOutputStream()
+                rotated.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+                jpegBytes = stream.toByteArray()
+                if (bitmap != rotated) {
+                    bitmap.recycle()
+                    rotated.recycle()
+                }
+            }
+        }
+
         return photoData.copy(
             jpegBytes = jpegBytes,
             location = location
         )
+    }
+
+    private fun rotateBitmap(bitmap: Bitmap, sensorOrientation: Int, backCamera: Boolean): Bitmap {
+        return try {
+            if (sensorOrientation == 0 && backCamera) return bitmap
+            val matrix = Matrix().apply {
+                postRotate(sensorOrientation.toFloat())
+                if (!backCamera) {
+                    postScale(-1f, 1f)
+                }
+            }
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        } catch (_: Exception) {
+            bitmap
+        }
     }
 
     private suspend fun saveCapturedPhotoDirectly(

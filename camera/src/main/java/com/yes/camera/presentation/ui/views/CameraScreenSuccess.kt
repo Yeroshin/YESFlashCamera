@@ -253,6 +253,16 @@ fun CameraScreenSuccess(
     )
     val cameraShutterFraction = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    var activeThumbnailBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(characteristics.capturedBitmap) {
+        val incoming = characteristics.capturedBitmap
+        if (incoming != null) {
+            activeThumbnailBitmap = incoming
+            onClearCapturedBitmap()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(AppTheme.colors.transparent)) {
         if (characteristics.externalFlash && !isSubscribed) {
             Box(
@@ -297,42 +307,10 @@ fun CameraScreenSuccess(
         ) {
             // Превью камеры
         }
-        characteristics.capturedBitmap?.let { rawBitmap ->
+
+        activeThumbnailBitmap?.let { rawBitmap ->
             var visible by remember(rawBitmap) { mutableStateOf(true) }
             var animationStarted by remember(rawBitmap) { mutableStateOf(false) }
-
-            val previewRotationDegrees = remember(layoutOrientation, characteristics.sensorOrientation, characteristics.backCamera) {
-                val deviceDegrees = when (layoutOrientation) {
-                    LayoutOrientation.PORTRAIT -> 0
-                    LayoutOrientation.LANDSCAPE_LEFT -> 90
-                    LayoutOrientation.REVERSE_PORTRAIT -> 180
-                    LayoutOrientation.LANDSCAPE_RIGHT -> 270
-                }
-                val sensor = characteristics.sensorOrientation
-                if (characteristics.backCamera) {
-                    (sensor - deviceDegrees + 360) % 360
-                } else {
-                    (sensor + deviceDegrees) % 360
-                }
-            }
-
-            val bitmap = remember(rawBitmap, previewRotationDegrees, characteristics.backCamera) {
-                if (previewRotationDegrees == 0 && characteristics.backCamera) {
-                    rawBitmap
-                } else {
-                    try {
-                        val matrix = Matrix().apply {
-                            postRotate(previewRotationDegrees.toFloat())
-                            if (!characteristics.backCamera) {
-                                postScale(-1f, 1f)
-                            }
-                        }
-                        Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
-                    } catch (e: Exception) {
-                        rawBitmap
-                    }
-                }
-            }
 
             LaunchedEffect(rawBitmap) {
                 val renderTime = System.currentTimeMillis()
@@ -343,10 +321,10 @@ fun CameraScreenSuccess(
                 delay(50.milliseconds)
                 animationStarted = true
 
-                delay(15000.milliseconds) // 5 seconds display
+                delay(15000.milliseconds) // 15 seconds display
                 visible = false
                 delay(300.milliseconds) // fade out duration
-                onClearCapturedBitmap()
+                activeThumbnailBitmap = null
             }
 
             val progress by animateFloatAsState(
@@ -361,9 +339,9 @@ fun CameraScreenSuccess(
             )
 
             if (alpha > 0f) {
-                val bitmapWidth = bitmap.width.toFloat()
-                val bitmapHeight = bitmap.height.toFloat()
-                val aspectRatio = if (bitmapHeight > 0f) bitmapWidth / bitmapHeight else (4f / 3f)
+                val bitmapWidth = rawBitmap.width.toFloat()
+                val bitmapHeight = rawBitmap.height.toFloat()
+                val photoAspect = if (bitmapHeight > 0f) bitmapWidth / bitmapHeight else (4f / 3f)
 
                 BoxWithConstraints(
                     modifier = Modifier
@@ -375,15 +353,24 @@ fun CameraScreenSuccess(
                     val rootWidthPx = maxWidth.value * density.density
                     val rootHeightPx = maxHeight.value * density.density
 
+                    val isScreenLandscape = isLandscape || (rootWidthPx > rootHeightPx)
+
                     // Start geometry (matches live CameraPreviewContainer bounds 100%!)
                     val startX = if (previewSize.width > 0) previewPosition.x else 0f
                     val startY = if (previewSize.height > 0) previewPosition.y else 0f
                     val startWidth = if (previewSize.width > 0) previewSize.width.toFloat() else rootWidthPx
                     val startHeight = if (previewSize.height > 0) previewSize.height.toFloat() else rootHeightPx * 0.7f
 
-                    // End geometry (strictly on the left, strictly above parameter value selector with small padding)
-                    val thumbHeightPx = with(density) {180.dp.toPx() }
-                    val thumbWidthPx = thumbHeightPx * aspectRatio
+                    // Long side parallel to screen long side
+                    val longSideTargetPx = with(density) { 180.dp.toPx() }
+                    val aspectFactor = if (photoAspect > 1f) (1f / photoAspect) else photoAspect
+                    val shortSideTargetPx = longSideTargetPx * aspectFactor
+
+                    val (thumbWidthPx, thumbHeightPx) = if (isScreenLandscape) {
+                        Pair(longSideTargetPx, shortSideTargetPx)
+                    } else {
+                        Pair(shortSideTargetPx, longSideTargetPx)
+                    }
 
                     val leftPaddingPx = with(density) { 16.dp.toPx() }
                     val paddingAboveSliderPx = with(density) { 12.dp.toPx() }
@@ -409,7 +396,7 @@ fun CameraScreenSuccess(
                             .height(with(density) { currentHeight.toDp() })
                             .clip(RoundedCornerShape(currentCornerRadius.dp))
                             .background(androidx.compose.ui.graphics.Color.Black)
-                            .pointerInput(bitmap) {
+                            .pointerInput(rawBitmap) {
                                 var dragOffset = Offset.Zero
                                 detectDragGestures(
                                     onDragStart = { dragOffset = Offset.Zero },
@@ -419,18 +406,18 @@ fun CameraScreenSuccess(
                                     },
                                     onDragEnd = {
                                         if (dragOffset.getDistance() > 30f || abs(dragOffset.x) > 25f || abs(dragOffset.y) > 25f) {
-                                            onClearCapturedBitmap()
+                                            activeThumbnailBitmap = null
                                         }
                                     },
                                     onDragCancel = { dragOffset = Offset.Zero }
                                 )
                             }
                             .clickable {
-                                onThumbnailClick(bitmap, characteristics.filePath)
+                                onThumbnailClick(rawBitmap, characteristics.filePath)
                             }
                     ) {
                         Image(
-                            bitmap = bitmap.asImageBitmap(),
+                            bitmap = rawBitmap.asImageBitmap(),
                             contentDescription = "Captured Preview Animation",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop

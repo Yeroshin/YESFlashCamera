@@ -102,7 +102,13 @@ class CameraRepositoryImpl(
     init {
         CoroutineScope(Dispatchers.Unconfined).launch {
             _settingsFlow.collect { settings ->
-                _characteristicsFlow.value = settings?.let { cameraRepositorySettingsMapper.mapToDomain(it) }
+                _characteristicsFlow.update { current ->
+                    val domain = settings?.let { cameraRepositorySettingsMapper.mapToDomain(it) }
+                    domain?.copy(
+                        capturedBitmap = current?.capturedBitmap,
+                        latestPhotoUri = current?.latestPhotoUri
+                    )
+                }
             }
         }
     }
@@ -179,16 +185,24 @@ class CameraRepositoryImpl(
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         val image = reader.acquireLatestImage() ?: return@OnImageAvailableListener
         try {
+            for (analyzer in yuvAnalyzers) {
+                try {
+                    analyzer.analyze(image)
+                } catch (e: Exception) {
+                    Log.e("CameraRepository", "Error in YUV analyzer: ${e.message}", e)
+                }
+            }
+
             val settings = appliedCharacteristics ?: _settingsFlow.value
             if (settings?.isCaptureRequested == true) {
                 val clickTime = CaptureTimingTracker.captureClickTime
                 val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
                 Log.d("TIMING_CAPTURE", "[+$elapsed ms] 06a. CameraRepo: YUV frame available from sensor (ImageReader)")
+                lastYuvWidth = image.width
+                lastYuvHeight = image.height
+                lastYuvBytes = cameraMapper.extractYuvBytes(image)
+                emitCapturedPhotoData()
             }
-            lastYuvWidth = image.width
-            lastYuvHeight = image.height
-            lastYuvBytes = cameraMapper.extractYuvBytes(image)
-            emitCapturedPhotoData()
         } catch (e: Exception) {
             Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
         } finally {
@@ -814,7 +828,7 @@ class CameraRepositoryImpl(
                 (lastCharacteristics.isoValue == null) != (lastCharacteristics.shutterValue == null)
             if (!isAfLocked && isPriorityMode && (now - lastAeUpdateMillis > 500)) {
                 lastAeUpdateMillis = now
-                startPreviewCaptureRequest(cameraRepositorySettingsMapper.mapToDomain(lastCharacteristics))
+                startPreviewCaptureRequest(cameraRepositorySettingsMapper.mapToDomain(lastCharacteristics.copy(isCaptureRequested = false)))
             }
 
             if (now - lastUIUpdate > 100) {
