@@ -25,28 +25,12 @@ class ExternalFlashCaptureUseCase(
     private var peakWidth = 0
     private var peakHeight = 0
 
-    override fun runSync(params: Params) {
+    override suspend fun run(params: Params) {
         if (params.characteristics.externalFlash && params.characteristics.isCaptureRequested) {
             baseLuma = 0.0
             bufferedPeakNv21 = null
             peakWidth = 0
             peakHeight = 0
-
-          /*  CoroutineScope(dispatcher).launch {
-                cameraRepository.executeStillCapture(params.characteristics).collect { event ->
-                    when (event) {
-                        is CaptureEvent.FrameData -> {
-                            processExternalFlashFrame(event.luma, event.nv21Bytes, event.width, event.height, params.characteristics)
-                        }
-                        is CaptureEvent.Completed -> {
-                            Log.d(TAG, "External flash capture frame completed")
-                        }
-                        is CaptureEvent.Failed -> {
-                            Log.e(TAG, "External flash capture failed")
-                        }
-                    }
-                }
-            }*/
         } else {
             bufferedPeakNv21 = null
             baseLuma = 0.0
@@ -54,10 +38,6 @@ class ExternalFlashCaptureUseCase(
             peakHeight = 0
             cameraRepository.removeRenderTargets()
         }
-    }
-
-    override suspend fun run(params: Params) {
-        // Background tasks if any
     }
 
     private fun processExternalFlashFrame(

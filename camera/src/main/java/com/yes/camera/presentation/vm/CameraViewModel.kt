@@ -130,10 +130,10 @@ class CameraViewModel(
         )
         _characteristicsInternal.update { it.copy(isCaptureRequested = enabled, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
-        captureJob = launchHybridUseCase(
+        captureJob = withUseCaseScope(
             onError = { Log.e(TAG, "Video record start error: ${it.message}") },
             onComplete = { Log.d(TAG, "Video record start sequence completed") },
-            block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+            block = { setInputCharacteristicsUseCase(SetInputCharacteristicsUseCase.Params(domainModel)) }
         )
     }
 
@@ -147,13 +147,13 @@ class CameraViewModel(
         )
         _characteristicsInternal.update { it.copy(isCaptureRequested = false, isSubscribed = isSubscribed) }
         val domainModel = mapper.map(captureCharacteristics)
-        launchHybridUseCase(
+        withUseCaseScope(
             onError = { Log.e(TAG, "Single capture error: ${it.message}") },
             onComplete = {
                 val completeElapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
                 Log.d("TIMING_CAPTURE", "[+$completeElapsed ms] Single capture UseCase launch completed")
             },
-            block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+            block = { setInputCharacteristicsUseCase(SetInputCharacteristicsUseCase.Params(domainModel)) }
         )
     }
 
@@ -237,7 +237,7 @@ class CameraViewModel(
                 onError = { Log.e(TAG, "Sync characteristics update error: ${it.message}") },
                 onComplete = { Log.d(TAG, "Sync characteristics update completed") },
                 block = {
-                    setInputCharacteristicsUseCase.runSync(SetInputCharacteristicsUseCase.Params(domainModel))
+                    setInputCharacteristicsUseCase(SetInputCharacteristicsUseCase.Params(domainModel))
                 }
             )
         } else {
@@ -245,10 +245,10 @@ class CameraViewModel(
                 captureJob?.cancel()
             }
 
-            captureJob = launchHybridUseCase(
+            captureJob = withUseCaseScope(
                 onError = { Log.e(TAG, "Characteristics update error: ${it.message}") },
                 onComplete = { Log.d(TAG, "Characteristics update sequence completed") },
-                block = setInputCharacteristicsUseCase.bind(SetInputCharacteristicsUseCase.Params(domainModel))
+                block = { setInputCharacteristicsUseCase(SetInputCharacteristicsUseCase.Params(domainModel)) }
             )
         }
     }

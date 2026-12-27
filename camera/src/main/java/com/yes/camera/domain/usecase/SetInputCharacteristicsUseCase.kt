@@ -30,18 +30,14 @@ class SetInputCharacteristicsUseCase(
 
     private val LOG_TAG = "TIMING_CAPTURE"
 
-    // Мгновенная часть: Камера
-    override fun runSync(params: Params) {
+    override suspend fun run(params: Params) {
         if (params.characteristics.isCaptureRequested) {
             val clickTime = CaptureTimingTracker.captureClickTime
             val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
-            Log.d(LOG_TAG, "[+$elapsed ms] 02. SetInputCharacteristicsUC.runSync: starting preview capture request")
+            Log.d(LOG_TAG, "[+$elapsed ms] 02. SetInputCharacteristicsUC: starting preview capture request")
         }
         cameraRepository.startPreviewCaptureRequest(params.characteristics)
-    }
 
-    // Асинхронная часть: Диск и подписка на захват кадров
-    override suspend fun run(params: Params) {
         val ucStartTime = System.currentTimeMillis()
         if (params.characteristics.isCaptureRequested) {
             val clickTime = CaptureTimingTracker.captureClickTime
