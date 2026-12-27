@@ -8,7 +8,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Range
+import android.view.Surface
 import com.yes.camera.data.mapper.CameraMapper
+import com.yes.camera.data.mapper.CameraRepositorySettingsMapper
+import com.yes.camera.data.model.CameraRepositorySettings
 import com.yes.camera.domain.model.Characteristics
 import com.yes.shared.utils.CameraThreadManager
 import io.mockk.*
@@ -75,6 +78,7 @@ class CameraRepositoryTest {
         repository.persistentBuilder = builder
         repository.cameraDevice = cameraDevice
         repository.cameraCharacteristics = characteristics
+        setInternalField(repository, "previewSurface", mockk<Surface>(relaxed = true))
 
         val mockExpRange = Range(100L, 1_000_000_000L)
         val mockIsoRange = Range(50, 6400)
@@ -99,29 +103,31 @@ class CameraRepositoryTest {
         every { cameraSession.setRepeatingRequest(any(), any(), any()) } returns 1
         every { cameraSession.stopRepeating() } returns Unit
         every { cameraSession.capture(any(), any(), any()) } returns 1
+        every { cameraDevice.createCaptureRequest(any()) } returns builder
         
         meteringCounter = 0
     }
 
     private var meteringCounter = 0
+    private val settingsMapper = CameraRepositorySettingsMapper()
 
     @Test
     fun `changing ISO updates appliedCharacteristics`() {
-        val initialChars = Characteristics(isoValue = 100)
-        setInternalField(repository, "appliedCharacteristics", initialChars)
+        val initialChars = Characteristics(isoValue = 100, isoRange = IntRange(50, 6400), shutterRange = LongRange(100L, 1_000_000_000L))
+        setInternalField(repository, "appliedCharacteristics", settingsMapper.mapToData(initialChars))
         
         val newChars = initialChars.copy(isoValue = 200)
         repository.startPreviewCaptureRequest(newChars)
 
-        val applied = getInternalField(repository, "appliedCharacteristics") as Characteristics
+        val applied = settingsMapper.mapToDomain(getInternalField(repository, "appliedCharacteristics") as CameraRepositorySettings)
         assert(applied.isoValue == 200)
     }
 
     @Test
     fun `focus lock remains stable during ISO change`() {
         // Given: Фокус заблокирован
-        val initialChars = Characteristics(isoValue = 100, touchPoint = floatArrayOf(0.5f, 0.5f), focusMode = -1)
-        setInternalField(repository, "appliedCharacteristics", initialChars)
+        val initialChars = Characteristics(isoValue = 100, isoRange = IntRange(50, 6400), shutterRange = LongRange(100L, 1_000_000_000L), touchPoint = floatArrayOf(0.5f, 0.5f), focusMode = -1)
+        setInternalField(repository, "appliedCharacteristics", settingsMapper.mapToData(initialChars))
         setInternalField(repository, "isAfLocked", true)
         setInternalField(repository, "lastLockedFocusDistance", 3.5f)
         
@@ -130,7 +136,7 @@ class CameraRepositoryTest {
         repository.startPreviewCaptureRequest(newChars)
 
         // Then: ISO обновилось, но импульс фокусировки (capture) не вызывался
-        val applied = getInternalField(repository, "appliedCharacteristics") as Characteristics
+        val applied = settingsMapper.mapToDomain(getInternalField(repository, "appliedCharacteristics") as CameraRepositorySettings)
         assert(applied.isoValue == 500)
         verify(exactly = 0) { cameraSession.capture(any(), any(), any()) }
     }
@@ -139,8 +145,8 @@ class CameraRepositoryTest {
     fun `new tap point resets lock and triggers AF refocus`() {
         // Given: Замок на старой точке
         val p1 = floatArrayOf(0.1f, 0.1f)
-        val initialChars = Characteristics(isoValue = 100, touchPoint = p1, focusMode = -1)
-        setInternalField(repository, "appliedCharacteristics", initialChars)
+        val initialChars = Characteristics(isoValue = 100, isoRange = IntRange(50, 6400), shutterRange = LongRange(100L, 1_000_000_000L), touchPoint = p1, focusMode = -1)
+        setInternalField(repository, "appliedCharacteristics", settingsMapper.mapToData(initialChars))
         setInternalField(repository, "isAfLocked", true)
         
         // When: Тапаем в НОВУЮ точку

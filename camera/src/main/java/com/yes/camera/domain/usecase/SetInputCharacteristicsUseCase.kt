@@ -79,7 +79,7 @@ class SetInputCharacteristicsUseCase(
                     Log.d(LOG_TAG, "[+$saveFromClick ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!")
 
                     val previewStart = System.currentTimeMillis()
-                    emitPreviewBitmap(processedPhoto, savedUri, effectiveCharacteristics)
+                    emitPreviewBitmap(processedPhoto, savedUri)
                     val previewEndFromClick = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
                     Log.d(LOG_TAG, "[+$previewEndFromClick ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!")
                 }
@@ -93,12 +93,11 @@ class SetInputCharacteristicsUseCase(
         }
     }
 
-    private fun emitPreviewBitmap(photoData: CapturedPhotoData, photoUri: Uri?, characteristics: Characteristics) {
+    private fun emitPreviewBitmap(photoData: CapturedPhotoData, photoUri: Uri?) {
         val bytes = photoData.jpegBytes ?: return
-        val bitmap = cameraRepository.processCapturedBitmap(bytes)
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         if (bitmap != null) {
-            val rotated = rotateBitmap(bitmap, characteristics.sensorOrientation, characteristics.backCamera ?: true)
-            cameraRepository.setCapturedBitmap(rotated, photoUri?.toString())
+            cameraRepository.setCapturedBitmap(bitmap, photoUri?.toString())
         }
     }
 

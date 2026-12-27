@@ -16,7 +16,6 @@ interface CameraRepository {
     fun removeYuvAnalyzer(analyzer: YuvFrameAnalyzer)
     fun clearCapturedBitmap()
     fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String? = null)
-    fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap?
     fun getCameraSensorOrientation(backCamera: Boolean): Int
     fun updateCharacteristicsForSwitch(backCamera: Boolean, sensorOrientation: Int)
     fun openCamera(backCamera: Boolean): StateFlow<Characteristics?>

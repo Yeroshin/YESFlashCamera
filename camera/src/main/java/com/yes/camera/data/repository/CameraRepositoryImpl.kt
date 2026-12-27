@@ -151,11 +151,6 @@ class CameraRepositoryImpl(
         }
     }
 
-    override fun processCapturedBitmap(jpegBytes: ByteArray): Bitmap? {
-        lastJpegBytes = jpegBytes
-        return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
-    }
-
     private val _yuvStreamFlow = MutableSharedFlow<RawFrame>(
         extraBufferCapacity = 5,
         onBufferOverflow = BufferOverflow.DROP_OLDEST

@@ -1,5 +1,6 @@
 package com.yes.camera.domain.usecase
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
@@ -111,7 +112,7 @@ class ExternalFlashDetectionHandler(
 
     private fun emitPreviewBitmap(photoData: CapturedPhotoData, photoUri: Uri?) {
         val bytes = photoData.jpegBytes ?: return
-        val bitmap = cameraRepository.processCapturedBitmap(bytes)
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         if (bitmap != null) {
             cameraRepository.setCapturedBitmap(bitmap, photoUri?.toString())
         }

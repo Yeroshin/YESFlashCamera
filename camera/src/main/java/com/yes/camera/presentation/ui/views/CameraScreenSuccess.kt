@@ -339,10 +339,6 @@ fun CameraScreenSuccess(
             )
 
             if (alpha > 0f) {
-                val bitmapWidth = rawBitmap.width.toFloat()
-                val bitmapHeight = rawBitmap.height.toFloat()
-                val photoAspect = if (bitmapHeight > 0f) bitmapWidth / bitmapHeight else (4f / 3f)
-
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
@@ -353,33 +349,22 @@ fun CameraScreenSuccess(
                     val rootWidthPx = maxWidth.value * density.density
                     val rootHeightPx = maxHeight.value * density.density
 
-                    val isScreenLandscape = isLandscape || (rootWidthPx > rootHeightPx)
-
-                    // Start geometry (matches live CameraPreviewContainer bounds 100%!)
+                    // Start geometry (matches camera preview bounds or full screen)
                     val startX = if (previewSize.width > 0) previewPosition.x else 0f
                     val startY = if (previewSize.height > 0) previewPosition.y else 0f
                     val startWidth = if (previewSize.width > 0) previewSize.width.toFloat() else rootWidthPx
-                    val startHeight = if (previewSize.height > 0) previewSize.height.toFloat() else rootHeightPx * 0.7f
+                    val startHeight = if (previewSize.height > 0) previewSize.height.toFloat() else rootHeightPx
 
-                    // Long side parallel to screen long side
-                    val longSideTargetPx = with(density) { 180.dp.toPx() }
-                    val aspectFactor = if (photoAspect > 1f) (1f / photoAspect) else photoAspect
-                    val shortSideTargetPx = longSideTargetPx * aspectFactor
-
-                    val (thumbWidthPx, thumbHeightPx) = if (isScreenLandscape) {
-                        Pair(longSideTargetPx, shortSideTargetPx)
-                    } else {
-                        Pair(shortSideTargetPx, longSideTargetPx)
-                    }
+                    // End geometry (fixed target size and bottom-left position)
+                    val targetWidthDp = 120.dp
+                    val targetHeightDp = 180.dp
+                    val endWidth = with(density) { targetWidthDp.toPx() }
+                    val endHeight = with(density) { targetHeightDp.toPx() }
 
                     val leftPaddingPx = with(density) { 16.dp.toPx() }
-                    val paddingAboveSliderPx = with(density) { 12.dp.toPx() }
-                    val controlBarTopApproxPx = rootHeightPx - with(density) { 210.dp.toPx() }
-
+                    val bottomPaddingPx = with(density) { 200.dp.toPx() }
                     val endX = leftPaddingPx
-                    val endY = controlBarTopApproxPx - paddingAboveSliderPx - thumbHeightPx
-                    val endWidth = thumbWidthPx
-                    val endHeight = thumbHeightPx
+                    val endY = rootHeightPx - bottomPaddingPx - endHeight
 
                     val lerp: (Float, Float, Float) -> Float = { start, stop, fraction -> start + (stop - start) * fraction }
 
@@ -395,7 +380,7 @@ fun CameraScreenSuccess(
                             .width(with(density) { currentWidth.toDp() })
                             .height(with(density) { currentHeight.toDp() })
                             .clip(RoundedCornerShape(currentCornerRadius.dp))
-                            .background(androidx.compose.ui.graphics.Color.Black)
+                            .background(Color.Black)
                             .pointerInput(rawBitmap) {
                                 var dragOffset = Offset.Zero
                                 detectDragGestures(
@@ -414,7 +399,8 @@ fun CameraScreenSuccess(
                             }
                             .clickable {
                                 onThumbnailClick(rawBitmap, characteristics.filePath)
-                            }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Image(
                             bitmap = rawBitmap.asImageBitmap(),
