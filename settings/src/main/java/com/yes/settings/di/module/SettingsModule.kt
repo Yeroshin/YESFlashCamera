@@ -2,6 +2,7 @@ package com.yes.settings.di.module
 
 import android.content.Context
 import com.yes.settings.data.repository.SettingsRepository
+import com.yes.settings.di.SettingsScope
 import com.yes.settings.domain.usecase.GetSettingsUseCase
 import com.yes.settings.domain.usecase.GetStorageInfoUseCase
 import com.yes.settings.domain.usecase.SetSettingsUseCase
@@ -21,6 +22,7 @@ class SettingsModule {
         return MapperUI()
     }
 
+    @SettingsScope
     @Provides
     fun providesSetSettingsUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -32,6 +34,7 @@ class SettingsModule {
         )
     }
 
+    @SettingsScope
     @Provides
     fun providesGetStorageInfoUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -43,6 +46,7 @@ class SettingsModule {
         )
     }
 
+    @SettingsScope
     @Provides
     fun providesSettingsRepository(
         settingsDataSource: SettingsDataSource,
@@ -54,6 +58,7 @@ class SettingsModule {
         )
     }
 
+    @SettingsScope
     @Provides
     fun providesGetSettingsUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -65,6 +70,7 @@ class SettingsModule {
         )
     }
 
+    @SettingsScope
     @Provides
     fun providesSettingsViewModelFactory(
         getSettingsUseCase: GetSettingsUseCase,

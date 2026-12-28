@@ -38,6 +38,24 @@ class YESApplication:
             .sharedComponent(sharedComponent)
             .build()
     }
+    private val settingsComponent by lazy {
+        DaggerSettingsComponent.builder()
+            .settingsModule(SettingsModule())
+            .sharedComponent(sharedComponent)
+            .build()
+    }
+    private val billingComponent by lazy {
+        DaggerBillingComponent.builder()
+            .billingModule(BillingModule())
+            .sharedComponent(sharedComponent)
+            .build()
+    }
+    private val updateComponent by lazy {
+        DaggerUpdateComponent.builder()
+            .updateModule(UpdateModule())
+            .sharedComponent(sharedComponent)
+            .build()
+    }
 
 
     override fun resolveCameraDependency(): BaseDependency {
@@ -45,23 +63,14 @@ class YESApplication:
     }
 
     override fun resolveSettingsDependency(): BaseDependency {
-        return DaggerSettingsComponent.builder()
-            .settingsModule(SettingsModule())
-            .sharedComponent(sharedComponent)
-            .build().getDependency()
+        return settingsComponent.getDependency()
     }
 
     override fun resolveBillingDependency(): BaseDependency {
-        return DaggerBillingComponent.builder()
-            .billingModule(BillingModule())
-            .sharedComponent(sharedComponent)
-            .build().getDependency()
+        return billingComponent.getDependency()
     }
 
     override fun resolveUpdateDependency(): BaseDependency {
-        return DaggerUpdateComponent.builder()
-            .updateModule(UpdateModule())
-            .sharedComponent(sharedComponent)
-            .build().getDependency()
+        return updateComponent.getDependency()
     }
 }

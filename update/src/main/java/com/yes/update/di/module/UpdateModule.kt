@@ -4,6 +4,7 @@ import android.content.Context
 import com.yes.shared.di.module.IoDispatcher
 import com.yes.shared.presentation.vm.BaseDependency
 import com.yes.update.data.repository.UpdateRepository
+import com.yes.update.di.UpdateScope
 import com.yes.update.domain.usecase.CheckAppUpdateUseCase
 import com.yes.update.domain.usecase.StartAppUpdateUseCase
 import com.yes.update.presentation.mapper.MapperUI
@@ -20,6 +21,7 @@ class UpdateModule {
         return MapperUI()
     }
 
+    @UpdateScope
     @Provides
     fun providesUpdateRepository(
         context: Context
@@ -27,6 +29,7 @@ class UpdateModule {
         return UpdateRepository(context)
     }
 
+    @UpdateScope
     @Provides
     fun providesCheckAppUpdateUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -35,6 +38,7 @@ class UpdateModule {
         return CheckAppUpdateUseCase(dispatcher, updateRepository)
     }
 
+    @UpdateScope
     @Provides
     fun providesStartAppUpdateUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -43,6 +47,7 @@ class UpdateModule {
         return StartAppUpdateUseCase(dispatcher, updateRepository)
     }
 
+    @UpdateScope
     @Provides
     fun providesUpdateViewModelFactory(
         checkAppUpdateUseCase: CheckAppUpdateUseCase,

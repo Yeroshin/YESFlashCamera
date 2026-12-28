@@ -29,6 +29,7 @@ class BillingModule {
         return BillingRepository(context)
     }
 
+    @BillingScope
     @Provides
     fun providesGetSubscriptionStatusUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -37,6 +38,7 @@ class BillingModule {
         return GetSubscriptionStatusUseCase(dispatcher, billingRepository)
     }
 
+    @BillingScope
     @Provides
     fun providesQueryProductsUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -45,6 +47,7 @@ class BillingModule {
         return QueryProductsUseCase(dispatcher, billingRepository)
     }
 
+    @BillingScope
     @Provides
     fun providesLaunchBillingFlowUseCase(
         @IoDispatcher dispatcher: CoroutineDispatcher,
@@ -53,6 +56,7 @@ class BillingModule {
         return LaunchBillingFlowUseCase(dispatcher, billingRepository)
     }
 
+    @BillingScope
     @Provides
     fun providesBillingViewModelFactory(
         getSubscriptionStatusUseCase: GetSubscriptionStatusUseCase,
