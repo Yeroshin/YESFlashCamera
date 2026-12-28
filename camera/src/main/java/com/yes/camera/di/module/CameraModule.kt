@@ -81,7 +81,7 @@ class CameraModule {
     ): LocationRepository {
         return LocationRepositoryImpl(cameraLocationProvider)
     }
-
+    @CameraScope
     @Provides
     fun providesSubscribeHistogramUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
@@ -145,7 +145,7 @@ class CameraModule {
             cameraThreadManager
         )
     }
-
+    @CameraScope
     @Provides
     fun providesOpenCameraUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
@@ -160,6 +160,7 @@ class CameraModule {
             closeCameraUseCase
         )
     }
+    @CameraScope
     @Provides
     fun providesCloseCameraUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
@@ -170,7 +171,7 @@ class CameraModule {
             cameraRepository,
         )
     }
-
+    @CameraScope
     @Provides
     fun providesSettingsRepository(
         settingsDataSource: SettingsDataSource
@@ -190,12 +191,12 @@ class CameraModule {
             cameraRepository
         )
     }
-
+    @CameraScope
     @Provides
     fun providesExternalFlashDetector(): ExternalFlashDetector {
         return ExternalFlashDetector()
     }
-
+    @CameraScope
     @Provides
     fun providesExternalFlashDetectionHandler(
         cameraRepository: CameraRepository,
@@ -214,13 +215,14 @@ class CameraModule {
             externalFlashDetector
         )
     }
-
+    @CameraScope
     @Provides
     fun providesHistogramFrameProcessor(): HistogramFrameProcessor {
         return HistogramFrameProcessor()
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    @CameraScope
     @Provides
     fun providesSetCharacteristicsUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
@@ -268,6 +270,7 @@ class CameraModule {
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    @CameraScope
     @Provides
     fun providesCameraViewModelFactory(
         mapper: MapperUI,

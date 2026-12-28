@@ -42,8 +42,7 @@ private const val PERMISSIONS_REQUEST_CODE = 10
 
 class MainActivity : ComponentActivity() {
 
-    private val mBackgroundThread: HandlerThread = HandlerThread("CameraThread").apply { start() }
-    private val mBackgroundHandler: Handler = Handler(mBackgroundThread.looper)
+
 
     private val cameraViewModel: CameraViewModel by viewModels {
         (application as CameraViewModel.DependencyResolver)

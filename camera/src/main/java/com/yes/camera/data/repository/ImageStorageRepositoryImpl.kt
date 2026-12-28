@@ -126,7 +126,20 @@ class ImageStorageRepositoryImpl(
         return savedUri
     }
 
+    private var cachedMaxNumber: Int = -1
+
     override fun generateNextFileName(savePath: String): String {
+        synchronized(this) {
+            if (cachedMaxNumber == -1) {
+                cachedMaxNumber = computeMaxNumberFromStorage(savePath)
+            } else {
+                cachedMaxNumber++
+            }
+            return String.format(Locale.US, "IMG_%04d", cachedMaxNumber)
+        }
+    }
+
+    private fun computeMaxNumberFromStorage(savePath: String): Int {
         val existingNumbers = mutableSetOf<Int>()
         val pattern = Regex("^IMG_(\\d+)(?:\\..*)?$", RegexOption.IGNORE_CASE)
 
@@ -204,9 +217,7 @@ class ImageStorageRepositoryImpl(
             Log.e("ImageStorageRepo", "Error generating next file name: ${e.message}")
         }
 
-        val maxNum = existingNumbers.maxOrNull() ?: 0
-        val nextNum = maxNum + 1
-        return String.format(Locale.US, "IMG_%04d", nextNum)
+        return existingNumbers.maxOrNull() ?: 0
     }
 
     private fun saveBytes(

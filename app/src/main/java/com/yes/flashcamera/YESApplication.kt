@@ -32,14 +32,16 @@ class YESApplication:
             .sharedModule(sharedModule)
             .build()
     }
-
+    private val cameraComponent by lazy {
+        DaggerCameraComponent.builder()
+            .cameraModule(CameraModule())
+            .sharedComponent(sharedComponent)
+            .build()
+    }
 
 
     override fun resolveCameraDependency(): BaseDependency {
-        return DaggerCameraComponent.builder()
-            .cameraModule(CameraModule())
-            .sharedComponent(sharedComponent)
-            .build().getDependency()
+        return cameraComponent.getDependency()
     }
 
     override fun resolveSettingsDependency(): BaseDependency {

@@ -373,7 +373,8 @@ fun CameraScreenSuccess(
                     val currentWidth = lerp(startWidth, endWidth, progress)
                     val currentHeight = lerp(startHeight, endHeight, progress)
                     val currentCornerRadius = lerp(0f, 16f, progress)
-
+                    val rotation = characteristics.sensorOrientation.toFloat()
+                    val isRotated = rotation % 180f != 0f
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(currentX.toInt(), currentY.toInt()) }
@@ -405,8 +406,13 @@ fun CameraScreenSuccess(
                         Image(
                             bitmap = rawBitmap.asImageBitmap(),
                             contentDescription = "Captured Preview Animation",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .requiredSize(
+                                    width = with(density) { (if (isRotated) currentHeight else currentWidth).toDp() },
+                                    height = with(density) { (if (isRotated) currentWidth else currentHeight).toDp() }
+                                )
+                                .graphicsLayer(rotationZ = rotation)
                         )
                     }
                 }

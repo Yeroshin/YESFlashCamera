@@ -119,10 +119,6 @@ class CameraRepositoryImpl(
         extraBufferCapacity = 5,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
-    private var lastYuvBytes: ByteArray? = null
-    private var lastYuvWidth: Int = 0
-    private var lastYuvHeight: Int = 0
-
 
     override fun subscribeCapturedPhotoFlow(): SharedFlow<CapturedPhotoData> = _capturedPhotoFlow.asSharedFlow()
 
@@ -134,10 +130,7 @@ class CameraRepositoryImpl(
         }
         lastCapturedBitmap = null
         lastJpegBytes = null
-        lastYuvBytes = null
         lastRawBytes = null
-        lastYuvWidth = 0
-        lastYuvHeight = 0
         lastRawWidth = 0
         lastRawHeight = 0
     }
@@ -187,17 +180,6 @@ class CameraRepositoryImpl(
                     Log.e("CameraRepository", "Error in YUV analyzer: ${e.message}", e)
                 }
             }
-
-            val settings = appliedCharacteristics ?: _settingsFlow.value
-            if (settings?.isCaptureRequested == true) {
-                val clickTime = CaptureTimingTracker.captureClickTime
-                val elapsed = if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
-                Log.d("TIMING_CAPTURE", "[+$elapsed ms] 06a. CameraRepo: YUV frame available from sensor (ImageReader)")
-                lastYuvWidth = image.width
-                lastYuvHeight = image.height
-                lastYuvBytes = cameraMapper.extractYuvBytes(image)
-                emitCapturedPhotoData()
-            }
         } catch (e: Exception) {
             Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
         } finally {
@@ -220,12 +202,12 @@ class CameraRepositoryImpl(
         val jpegOrientation = computeJpegOrientation()
         val exifOrientation = degreesToExifOrientation(jpegOrientation)
 
-        val width = if (lastRawWidth > 0) lastRawWidth else lastYuvWidth
-        val height = if (lastRawHeight > 0) lastRawHeight else lastYuvHeight
+        val width = lastRawWidth
+        val height = lastRawHeight
 
         val photoData = CapturedPhotoData(
             jpegBytes = lastJpegBytes,
-            yuvBytes = lastYuvBytes,
+            yuvBytes = null,
             rawBytes = lastRawBytes,
             rawWidth = width,
             rawHeight = height,
@@ -585,6 +567,7 @@ class CameraRepositoryImpl(
                 cameraThreadManager.handler
             )
         } catch (e: Exception) {
+            e.printStackTrace()
             Log.e("CameraRepository", "processPreviewCaptureRequest error: ${e.message}", e)
         }
     }

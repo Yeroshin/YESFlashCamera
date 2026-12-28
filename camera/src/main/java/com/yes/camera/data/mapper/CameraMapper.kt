@@ -98,6 +98,26 @@ class CameraMapper {
         return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
     }
 
+    fun convertYuvBytesToBitmap(yuvBytes: ByteArray, width: Int, height: Int): Bitmap? {
+        return try {
+            val jpegBytes = convertYuvBytesToJpeg(yuvBytes, width, height) ?: return null
+            BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+        } catch (e: Exception) {
+            Log.e("CameraMapper", "Error converting YUV bytes to Bitmap: ${e.message}", e)
+            null
+        }
+    }
+
+    fun convertYuvBytesToFastPreviewBitmap(yuvBytes: ByteArray, width: Int, height: Int, sample: Int = 4): Bitmap? {
+        return try {
+            val jpegBytes = convertYuvBytesToFastPreviewJpeg(yuvBytes, width, height, sample) ?: return null
+            BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+        } catch (e: Exception) {
+            Log.e("CameraMapper", "Error converting YUV bytes to fast preview Bitmap: ${e.message}", e)
+            null
+        }
+    }
+
 
     fun rawFrameToJpegBytes(
         rawFrame: RawFrame,
@@ -323,5 +343,79 @@ class CameraMapper {
             yuvImage.compressToJpeg(Rect(0, 0, width, height), 70, out)
             out.toByteArray()
         }
+    }
+
+    fun rotateNv21(data: ByteArray, width: Int, height: Int, rotation: Int, backCamera: Boolean): Pair<ByteArray, Pair<Int, Int>> {
+        val rot = (rotation % 360 + 360) % 360
+        if (rot == 0 && backCamera) {
+            return data to (width to height)
+        }
+
+        val outWidth = if (rot == 90 || rot == 270) height else width
+        val outHeight = if (rot == 90 || rot == 270) width else height
+        val ySize = width * height
+        val uvSize = width * height / 2
+        val output = ByteArray(ySize + uvSize)
+
+        // Rotate Y plane
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val srcIdx = y * width + x
+                val dstIdx = when (rot) {
+                    90 -> x * outWidth + (height - 1 - y)
+                    180 -> (height - 1 - y) * outWidth + (width - 1 - x)
+                    270 -> (width - 1 - x) * outWidth + y
+                    else -> y * width + x
+                }
+                val finalDstIdx = if (!backCamera) {
+                    val dstX = dstIdx % outWidth
+                    val dstY = dstIdx / outWidth
+                    dstY * outWidth + (outWidth - 1 - dstX)
+                } else {
+                    dstIdx
+                }
+                if (srcIdx in data.indices && finalDstIdx in output.indices) {
+                    output[finalDstIdx] = data[srcIdx]
+                }
+            }
+        }
+
+        // Rotate UV plane (NV21: V and U interleaved per chroma row of width bytes)
+        val chromaWidth = width / 2
+        val chromaHeight = height / 2
+        val outChromaWidth = outWidth / 2
+        val outChromaHeight = outHeight / 2
+
+        for (y in 0 until chromaHeight) {
+            for (x in 0 until chromaWidth) {
+                val srcVIdx = ySize + y * width + x * 2
+                val srcUIdx = srcVIdx + 1
+                if (srcVIdx + 1 < data.size) {
+                    val vVal = data[srcVIdx]
+                    val uVal = data[srcUIdx]
+
+                    val (dstChromaX, dstChromaY) = when (rot) {
+                        90 -> (chromaHeight - 1 - y) to x
+                        180 -> (chromaWidth - 1 - x) to (chromaHeight - 1 - y)
+                        270 -> y to (chromaWidth - 1 - x)
+                        else -> x to y
+                    }
+
+                    val finalDstChromaX = if (!backCamera) outChromaWidth - 1 - dstChromaX else dstChromaX
+                    val finalDstChromaY = dstChromaY
+
+                    val dstIdx = finalDstChromaY * outWidth + finalDstChromaX * 2
+                    val dstVIdx = ySize + dstIdx
+                    val dstUIdx = dstVIdx + 1
+
+                    if (dstVIdx + 1 < output.size) {
+                        output[dstVIdx] = vVal
+                        output[dstUIdx] = uVal
+                    }
+                }
+            }
+        }
+
+        return output to (outWidth to outHeight)
     }
 }
