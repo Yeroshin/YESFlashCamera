@@ -126,16 +126,19 @@ class ImageStorageRepositoryImpl(
         return savedUri
     }
 
-    private var cachedMaxNumber: Int = -1
-
     override fun generateNextFileName(savePath: String): String {
         synchronized(this) {
-            if (cachedMaxNumber == -1) {
-                cachedMaxNumber = computeMaxNumberFromStorage(savePath)
+            val prefs = context.getSharedPreferences("camera_file_prefs", Context.MODE_PRIVATE)
+            var currentNumber = prefs.getInt("last_file_number", -1)
+
+            if (currentNumber == -1) {
+                currentNumber = computeMaxNumberFromStorage(savePath)
             } else {
-                cachedMaxNumber++
+                currentNumber++
             }
-            return String.format(Locale.US, "IMG_%04d", cachedMaxNumber)
+
+            prefs.edit().putInt("last_file_number", currentNumber).apply()
+            return String.format(Locale.US, "IMG_%04d", currentNumber)
         }
     }
 

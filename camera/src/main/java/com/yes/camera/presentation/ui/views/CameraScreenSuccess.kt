@@ -253,14 +253,10 @@ fun CameraScreenSuccess(
     )
     val cameraShutterFraction = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    var activeThumbnailBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(characteristics.capturedBitmap) {
+    var dismissedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val activeThumbnailBitmap = remember(characteristics.capturedBitmap, dismissedBitmap) {
         val incoming = characteristics.capturedBitmap
-        if (incoming != null) {
-            activeThumbnailBitmap = incoming
-            onClearCapturedBitmap()
-        }
+        if (incoming != null && incoming != dismissedBitmap) incoming else null
     }
 
     Box(modifier = Modifier.fillMaxSize().background(AppTheme.colors.transparent)) {
@@ -324,7 +320,7 @@ fun CameraScreenSuccess(
                 delay(15000.milliseconds) // 15 seconds display
                 visible = false
                 delay(300.milliseconds) // fade out duration
-                activeThumbnailBitmap = null
+                dismissedBitmap = rawBitmap
             }
 
             val progress by animateFloatAsState(
@@ -392,7 +388,7 @@ fun CameraScreenSuccess(
                                     },
                                     onDragEnd = {
                                         if (dragOffset.getDistance() > 30f || abs(dragOffset.x) > 25f || abs(dragOffset.y) > 25f) {
-                                            activeThumbnailBitmap = null
+                                            dismissedBitmap = rawBitmap
                                         }
                                     },
                                     onDragCancel = { dragOffset = Offset.Zero }

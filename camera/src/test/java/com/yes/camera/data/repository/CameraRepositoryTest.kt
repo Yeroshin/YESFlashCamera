@@ -86,17 +86,29 @@ class CameraRepositoryTest {
 
         every { characteristics.get(any<CameraCharacteristics.Key<*>>()) } answers {
             val key = args.firstOrNull() as? CameraCharacteristics.Key<*>
-            val name = key?.name
-            when {
-                name?.contains("EXPOSURE_TIME_RANGE") == true -> mockExpRange
-                name?.contains("SENSITIVITY_RANGE") == true -> mockIsoRange
-                name?.contains("ACTIVE_ARRAY_SIZE") == true -> mockRect
-                name?.contains("ORIENTATION") == true -> 90
-                name?.contains("CAPABILITIES") == true -> intArrayOf()
-                name?.contains("AWB") == true -> intArrayOf(1)
-                name?.contains("FACING") == true -> CameraCharacteristics.LENS_FACING_BACK
-                name?.contains("FOCUS") == true -> 0f
-                else -> null
+            when (key) {
+                CameraCharacteristics.SENSOR_ORIENTATION -> 90
+                CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE -> mockRect
+                CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE -> mockExpRange
+                CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE -> mockIsoRange
+                CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES -> intArrayOf()
+                CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES -> intArrayOf(1)
+                CameraCharacteristics.LENS_FACING -> CameraCharacteristics.LENS_FACING_BACK
+                CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE -> 0f
+                else -> {
+                    val name = key?.name?.lowercase() ?: key?.toString()?.lowercase() ?: ""
+                    when {
+                        name.contains("exposure_time_range") || name.contains("exposure") -> mockExpRange
+                        name.contains("sensitivity_range") || name.contains("sensitivity") || name.contains("iso") -> mockIsoRange
+                        name.contains("active_array_size") || name.contains("array") -> mockRect
+                        name.contains("orientation") -> 90
+                        name.contains("capabilities") -> intArrayOf()
+                        name.contains("awb") -> intArrayOf(1)
+                        name.contains("facing") -> CameraCharacteristics.LENS_FACING_BACK
+                        name.contains("focus") -> 0f
+                        else -> null
+                    }
+                }
             }
         }
         

@@ -6,6 +6,10 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.media.Image
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.util.Log
 import com.yes.camera.domain.model.RawFrame
 import java.io.ByteArrayOutputStream
@@ -171,10 +175,65 @@ class CameraMapper {
     }
 
     private fun nv21ToJpegBytes(nv21: ByteArray, width: Int, height: Int): ByteArray {
+        val hwBytes = encodeYuvToJpegWithHardware(nv21, width, height)
+        if (hwBytes != null && hwBytes.isNotEmpty()) {
+            return hwBytes
+        }
         val out = ByteArrayOutputStream()
         val yuvImage = YuvImage(nv21, ImageFormat.NV21, width, height, null)
         yuvImage.compressToJpeg(Rect(0, 0, width, height), 100, out)
         return out.toByteArray()
+    }
+
+    private fun encodeYuvToJpegWithHardware(nv21: ByteArray, width: Int, height: Int, quality: Int = 100): ByteArray? {
+        return try {
+            val format = MediaFormat.createVideoFormat("image/jpeg", width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                setInteger(MediaFormat.KEY_QUALITY, quality)
+            }
+            val codecName = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format) ?: return null
+            val codec = MediaCodec.createByCodecName(codecName)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+
+            val inputBufferIndex = codec.dequeueInputBuffer(10000L)
+            if (inputBufferIndex >= 0) {
+                val inputBuffer = codec.getInputBuffer(inputBufferIndex)
+                inputBuffer?.clear()
+                inputBuffer?.put(nv21)
+                codec.queueInputBuffer(inputBufferIndex, 0, nv21.size, System.nanoTime() / 1000, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            }
+
+            val bufferInfo = MediaCodec.BufferInfo()
+            val outputStream = ByteArrayOutputStream()
+            var isEos = false
+            var attempts = 0
+            while (!isEos && attempts < 20) {
+                attempts++
+                val outputBufferIndex = codec.dequeueOutputBuffer(bufferInfo, 10000L)
+                if (outputBufferIndex >= 0) {
+                    val outputBuffer = codec.getOutputBuffer(outputBufferIndex)
+                    if (outputBuffer != null && bufferInfo.size > 0) {
+                        val outData = ByteArray(bufferInfo.size)
+                        outputBuffer.get(outData)
+                        outputStream.write(outData)
+                    }
+                    codec.releaseOutputBuffer(outputBufferIndex, false)
+                    if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                        isEos = true
+                    }
+                } else if (outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (outputStream.size() > 0) break
+                }
+            }
+            codec.stop()
+            codec.release()
+            val result = outputStream.toByteArray()
+            if (result.isNotEmpty()) result else null
+        } catch (e: Exception) {
+            Log.w("CameraMapper", "Hardware MediaCodec JPEG encoding unavailable, using YuvImage: ${e.message}")
+            null
+        }
     }
     fun extractYuvBytes(rawFrame: RawFrame): ByteArray {
         val width = rawFrame.width

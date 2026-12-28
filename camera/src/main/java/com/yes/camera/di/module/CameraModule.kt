@@ -151,13 +151,15 @@ class CameraModule {
         @CameraDispatcher dispatcher: CoroutineDispatcher,
         cameraRepository: CameraRepository,
         settingsRepository: SettingsRepository,
-        closeCameraUseCase: CloseCameraUseCase
+        closeCameraUseCase: CloseCameraUseCase,
+        locationRepository: LocationRepository
     ): OpenCameraUseCase {
         return OpenCameraUseCase(
             dispatcher,
             cameraRepository,
             settingsRepository,
-            closeCameraUseCase
+            closeCameraUseCase,
+            locationRepository
         )
     }
     @CameraScope
@@ -165,10 +167,12 @@ class CameraModule {
     fun providesCloseCameraUseCase(
         @CameraDispatcher dispatcher: CoroutineDispatcher,
         cameraRepository: CameraRepository,
+        locationRepository: LocationRepository
     ): CloseCameraUseCase {
         return CloseCameraUseCase(
             dispatcher,
             cameraRepository,
+            locationRepository
         )
     }
     @CameraScope

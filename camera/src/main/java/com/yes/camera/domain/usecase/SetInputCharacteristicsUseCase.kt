@@ -18,10 +18,14 @@ import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("NewApi")
 class SetInputCharacteristicsUseCase(
@@ -70,7 +74,9 @@ class SetInputCharacteristicsUseCase(
                         "[+$subStartFromClick ms] 05. SetInputCharacteristicsUC: registering YUV analyzer for capture..."
                     )
                     val channel = Channel<CapturedPhotoData>(Channel.CONFLATED)
+                    val isCaptured = AtomicBoolean(false)
                     val captureAnalyzer = YuvFrameAnalyzer { image ->
+                        if (isCaptured.getAndSet(true)) return@YuvFrameAnalyzer
                         val frameClickTime = CaptureTimingTracker.captureClickTime
                         val elapsed = if (frameClickTime > 0) System.currentTimeMillis() - frameClickTime else 0
                         Log.d(
@@ -124,27 +130,43 @@ class SetInputCharacteristicsUseCase(
                                 "[+$processFromClick ms (YUV->JPEG/location took ${processEnd - processStart}ms)] 08. SetInputCharacteristicsUC: processPhotoData completed"
                             )
 
-                            val saveStart = System.currentTimeMillis()
-                            val savedUri = saveCapturedPhotoDirectly(
-                                photoData = processedPhoto,
-                                externalFlash = false,
-                                isSubscribed = params.characteristics.isSubscribed
-                            )
-                            val saveEnd = System.currentTimeMillis()
-                            val saveFromClick = if (clickTime > 0) saveEnd - clickTime else 0
-                            Log.d(
-                                LOG_TAG,
-                                "[+$saveFromClick ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!"
-                            )
+                            coroutineScope {
+                                val previewJob = launch {
+                                    val previewStart = System.currentTimeMillis()
+                                    emitPreviewBitmap(processedPhoto, null)
+                                    val previewEndFromClick =
+                                        if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
+                                    Log.d(
+                                        LOG_TAG,
+                                        "[+$previewEndFromClick ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!"
+                                    )
+                                }
 
-                            val previewStart = System.currentTimeMillis()
-                            emitPreviewBitmap(processedPhoto, savedUri)
-                            val previewEndFromClick =
-                                if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
-                            Log.d(
-                                LOG_TAG,
-                                "[+$previewEndFromClick ms (emitPreview took ${System.currentTimeMillis() - previewStart}ms)] 15. SetInputCharacteristicsUC: emitPreviewBitmap completed!"
-                            )
+                                val saveJob = async {
+                                    val saveStart = System.currentTimeMillis()
+                                    val savedUri = saveCapturedPhotoDirectly(
+                                        photoData = processedPhoto,
+                                        externalFlash = false,
+                                        isSubscribed = params.characteristics.isSubscribed
+                                    )
+                                    val saveEnd = System.currentTimeMillis()
+                                    val saveFromClick = if (clickTime > 0) saveEnd - clickTime else 0
+                                    Log.d(
+                                        LOG_TAG,
+                                        "[+$saveFromClick ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhotoDirectly completed!"
+                                    )
+                                    savedUri
+                                }
+
+                                previewJob.join()
+                                val savedUri = saveJob.await()
+                                if (savedUri != null) {
+                                    val currentBitmap = cameraRepository.subscribeCameraSettings().value?.capturedBitmap
+                                    if (currentBitmap != null) {
+                                        cameraRepository.setCapturedBitmap(currentBitmap, savedUri.toString())
+                                    }
+                                }
+                            }
                             break
                         }
                     } finally {

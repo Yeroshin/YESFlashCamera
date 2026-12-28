@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraSettingsMapper
 import com.yes.camera.domain.repository.CameraRepository
+import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.UseCase
@@ -18,6 +19,7 @@ class OpenCameraUseCase(
     private val cameraRepository: CameraRepository,
     private val settingsRepository: SettingsRepository,
     private val closeCameraUseCase: CloseCameraUseCase,
+    private val locationRepository: LocationRepository,
     private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper()
 ) : UseCase<OpenCameraUseCase.Params, Unit>(dispatcher) {
 
@@ -25,6 +27,13 @@ class OpenCameraUseCase(
     override suspend fun run(params: Params) {
         val startTime = System.currentTimeMillis()
         Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 04. OpenCameraUC: run started")
+
+        // 0. Запускаем асинхронное отслеживание геопозиции в фоне при открытии камеры
+        try {
+            locationRepository.startTracking()
+        } catch (e: Exception) {
+            Log.e("TIMING_CAMERA_STARTUP", "Error starting location tracking: ${e.message}")
+        }
 
         // 1. Закрываем текущую камеру и сессию перед открытием новой
         closeCameraUseCase()
