@@ -13,7 +13,12 @@ import android.util.Log
 import android.util.Size
 import androidx.documentfile.provider.DocumentFile
 import androidx.exifinterface.media.ExifInterface
+import com.yes.camera.domain.model.AbstractFrame
 import com.yes.camera.domain.model.CapturedPhotoData
+import com.yes.camera.domain.model.Characteristics
+import com.yes.camera.domain.model.RawFrame
+import com.yes.camera.data.model.ImageFrame
+import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
@@ -26,6 +31,57 @@ class ImageStorageRepositoryImpl(
     private val context: Context,
     private val cameraThreadManager: CameraThreadManager
 ) : ImageStorageRepository {
+
+    private val cameraMapper = CameraMapper()
+
+    override suspend fun saveCapturedPhoto(frame: AbstractFrame, characteristics: Characteristics): Uri? {
+        val rawFrame = when (frame) {
+            is ImageFrame -> {
+                try {
+                    RawFrame.createSnapshot(frame.image)
+                } finally {
+                    frame.closeSafely()
+                }
+            }
+            is RawFrame -> frame
+            else -> throw IllegalArgumentException("Unsupported frame type: ${frame.javaClass}")
+        }
+
+        val width = rawFrame.width
+        val height = rawFrame.height
+        val yuvBytes = cameraMapper.extractYuvBytes(rawFrame)
+        val jpegBytes = cameraMapper.convertYuvBytesToJpeg(yuvBytes, width, height)
+
+        val savePath = characteristics.filePath.ifEmpty { "/DCIM/Camera" }
+        val imageFormat = characteristics.imgFormat
+        val saveLocation = characteristics.saveLocation
+        val jpegOrientation = characteristics.sensorOrientation
+        val exifOrientation = when (jpegOrientation) {
+            90 -> ExifInterface.ORIENTATION_ROTATE_90
+            180 -> ExifInterface.ORIENTATION_ROTATE_180
+            270 -> ExifInterface.ORIENTATION_ROTATE_270
+            else -> ExifInterface.ORIENTATION_NORMAL
+        }
+
+        val photoData = CapturedPhotoData(
+            jpegBytes = jpegBytes,
+            yuvBytes = yuvBytes,
+            rawBytes = null,
+            rawWidth = width,
+            rawHeight = height,
+            captureResult = null,
+            cameraCharacteristics = null,
+            savePath = savePath,
+            imageFormat = imageFormat,
+            saveLocation = saveLocation,
+            location = null,
+            jpegOrientation = jpegOrientation,
+            exifOrientation = exifOrientation,
+            isSubscribed = characteristics.isSubscribed
+        )
+
+        return saveCapturedPhoto(photoData)
+    }
 
     override suspend fun saveCapturedPhoto(photoData: CapturedPhotoData): Uri? {
         val saveStart = System.currentTimeMillis()
