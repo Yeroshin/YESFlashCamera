@@ -6,7 +6,9 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraSettingsMapper
 import com.yes.camera.domain.repository.CameraRepository
+import com.yes.camera.domain.repository.FrameCaptureProcessor
 import com.yes.camera.domain.repository.LocationRepository
+import com.yes.camera.domain.repository.LumaProcessor
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.UseCase
@@ -20,6 +22,8 @@ class OpenCameraUseCase(
     private val settingsRepository: SettingsRepository,
     private val closeCameraUseCase: CloseCameraUseCase,
     private val locationRepository: LocationRepository,
+    private val histogramProcessor: LumaProcessor,
+    private val frameCaptureProcessor: FrameCaptureProcessor,
     private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper()
 ) : UseCase<OpenCameraUseCase.Params, Unit>(dispatcher) {
 
@@ -38,6 +42,9 @@ class OpenCameraUseCase(
         // 1. Закрываем текущую камеру и сессию перед открытием новой
         closeCameraUseCase()
         Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 05. OpenCameraUC: closeCameraUseCase finished")
+
+        cameraRepository.registerProcessor(histogramProcessor)
+        cameraRepository.registerProcessor(frameCaptureProcessor)
 
         // 2. Считываем сохраненное значение выбранной камеры из settingsrepository
         val savedBack = settingsRepository.getBackCamera()

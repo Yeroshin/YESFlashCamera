@@ -9,6 +9,9 @@ import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.data.repository.CameraRepositoryImpl
 import com.yes.camera.data.repository.HistogramFrameProcessor
+import com.yes.camera.data.repository.FrameCaptureProcessorImpl
+import com.yes.camera.domain.repository.FrameCaptureProcessor
+import com.yes.camera.domain.repository.LumaProcessor
 import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.camera.data.repository.ImageStorageRepositoryImpl
 import com.yes.camera.domain.repository.LocationRepository
@@ -152,14 +155,18 @@ class CameraModule {
         cameraRepository: CameraRepository,
         settingsRepository: SettingsRepository,
         closeCameraUseCase: CloseCameraUseCase,
-        locationRepository: LocationRepository
+        locationRepository: LocationRepository,
+        histogramProcessor: LumaProcessor,
+        frameCaptureProcessor: FrameCaptureProcessor
     ): OpenCameraUseCase {
         return OpenCameraUseCase(
             dispatcher,
             cameraRepository,
             settingsRepository,
             closeCameraUseCase,
-            locationRepository
+            locationRepository,
+            histogramProcessor,
+            frameCaptureProcessor
         )
     }
     @CameraScope
@@ -225,6 +232,20 @@ class CameraModule {
         return HistogramFrameProcessor()
     }
 
+    @CameraScope
+    @Provides
+    fun providesLumaProcessor(
+        histogramFrameProcessor: HistogramFrameProcessor
+    ): LumaProcessor {
+        return histogramFrameProcessor
+    }
+
+    @CameraScope
+    @Provides
+    fun providesFrameCaptureProcessor(): FrameCaptureProcessor {
+        return FrameCaptureProcessorImpl()
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @CameraScope
     @Provides
@@ -235,7 +256,9 @@ class CameraModule {
         imageStorageRepository: ImageStorageRepository,
         locationRepository: LocationRepository,
         cameraMapper: CameraMapper,
-        externalFlashDetectionHandler: ExternalFlashDetectionHandler
+        externalFlashDetectionHandler: ExternalFlashDetectionHandler,
+        frameCaptureProcessor: FrameCaptureProcessor,
+        histogramProcessor: LumaProcessor
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
@@ -244,7 +267,9 @@ class CameraModule {
             imageStorageRepository,
             locationRepository,
             externalFlashDetectionHandler,
-            cameraMapper
+            cameraMapper,
+            frameCaptureProcessor = frameCaptureProcessor,
+            histogramProcessor = histogramProcessor
         )
     }
 

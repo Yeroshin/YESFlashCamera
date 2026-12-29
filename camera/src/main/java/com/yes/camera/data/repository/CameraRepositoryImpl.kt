@@ -43,8 +43,6 @@ import com.yes.camera.data.model.RefCountedFrame
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.mapper.CameraRepositorySettingsMapper
 import com.yes.camera.data.model.CameraRepositorySettings
-import com.yes.camera.data.repository.AutoExposure.getIsoPriorityWithClassicSteps
-import com.yes.camera.data.repository.AutoExposure.getShutterPriorityWithClassicSteps
 import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.RawFrame
@@ -672,98 +670,32 @@ class CameraRepositoryImpl(
         val iso = new.isoValue
         val shutter = new.shutterValue
 
-        val modeChanged = (iso == null) != (old?.isoValue == null) ||
-                (shutter == null) != (old?.shutterValue == null) ||
-                old == null
+        val modeChanged = old == null || old.isoValue != iso || old.shutterValue != shutter
 
-        when {
-            iso == null && shutter == null -> {
-                AE = true
-                builder.set(
-                    CaptureRequest.CONTROL_AE_MODE,
-                    if (new.flashEnabled) CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH else CaptureRequest.CONTROL_AE_MODE_ON
-                )
-                builder.set(CaptureRequest.CONTROL_AE_LOCK, isWaitingForFocus)
-            }
+        AE = false
+        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+        builder.set(
+            CaptureRequest.FLASH_MODE,
+            if (new.flashEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF
+        )
+        val clampedIso = if (new.isoRange.first > 0 && new.isoRange.last > 0) iso.coerceIn(
+            new.isoRange.first,
+            new.isoRange.last
+        ) else iso
+        val clampedShutter =
+            if (new.shutterRange.first > 0 && new.shutterRange.last > 0) shutter.coerceIn(
+                new.shutterRange.first,
+                new.shutterRange.last
+            ) else shutter
+        builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedIso)
+        builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, clampedShutter)
+        builder.set(
+            CaptureRequest.SENSOR_FRAME_DURATION,
+            maxOf(clampedShutter, 33_333_333L)
+        )
+        builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
 
-            iso != null && shutter != null -> {
-                AE = false
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.set(
-                    CaptureRequest.FLASH_MODE,
-                    if (new.flashEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF
-                )
-                val clampedIso = if (new.isoRange.first > 0 && new.isoRange.last > 0) iso.coerceIn(
-                    new.isoRange.first,
-                    new.isoRange.last
-                ) else iso
-                val clampedShutter =
-                    if (new.shutterRange.first > 0 && new.shutterRange.last > 0) shutter.coerceIn(
-                        new.shutterRange.first,
-                        new.shutterRange.last
-                    ) else shutter
-                builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedIso)
-                builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, clampedShutter)
-                builder.set(
-                    CaptureRequest.SENSOR_FRAME_DURATION,
-                    maxOf(clampedShutter, 33_333_333L)
-                )
-                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
-            }
-
-            iso != null -> {
-                AE = false
-                val meanLum = calculateMeanLuminance()
-                val bS = hw?.actualShutter ?: 33_333_333L
-                val bI = hw?.actualIso ?: 100
-                val calcShutter = getShutterPriorityWithClassicSteps(
-                    null,
-                    cameraCharacteristics,
-                    bI,
-                    bS,
-                    iso,
-                    meanLum.toInt()
-                )
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.set(
-                    CaptureRequest.FLASH_MODE,
-                    if (new.flashEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF
-                )
-                builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
-                builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, calcShutter)
-                builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(calcShutter, 33_333_333L))
-                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
-            }
-
-            else -> { // shutter != null
-                AE = false
-                val meanLum = calculateMeanLuminance()
-                val bS = hw?.actualShutter ?: 33_333_333L
-                val bI = hw?.actualIso ?: 100
-                val calcIso = getIsoPriorityWithClassicSteps(
-                    null,
-                    cameraCharacteristics,
-                    bI,
-                    bS,
-                    shutter!!,
-                    meanLum.toInt()
-                )
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.set(
-                    CaptureRequest.FLASH_MODE,
-                    if (new.flashEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF
-                )
-                builder.set(CaptureRequest.SENSOR_SENSITIVITY, calcIso)
-                builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, shutter)
-                builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(shutter, 33_333_333L))
-                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
-            }
-        }
         return ExposureResult(modeChanged)
-    }
-
-    private fun calculateMeanLuminance(): Float {
-        return 128f
     }
 
     private fun updateFocus(

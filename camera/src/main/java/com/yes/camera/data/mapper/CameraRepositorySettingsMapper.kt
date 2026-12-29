@@ -49,9 +49,9 @@ class CameraRepositorySettingsMapper {
         return CameraRepositorySettings(
             backCamera = characteristics.backCamera,
             sensorOrientation = characteristics.sensorOrientation,
-            isoValue = characteristics.isoValue,
+            isoValue = characteristics.isoValue ?: characteristics.actualIso ?: 100,
             isoRange = characteristics.isoRange,
-            shutterValue = characteristics.shutterValue,
+            shutterValue = characteristics.shutterValue ?: characteristics.actualShutter ?: 33_333_333L,
             shutterRange = characteristics.shutterRange,
             wbValue = characteristics.wbValue,
             wbMode = characteristics.wbMode,
