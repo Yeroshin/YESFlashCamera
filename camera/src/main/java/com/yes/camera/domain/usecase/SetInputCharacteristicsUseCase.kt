@@ -1,7 +1,6 @@
 package com.yes.camera.domain.usecase
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.net.Uri
@@ -33,6 +32,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.takeWhile
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -88,7 +88,8 @@ class SetInputCharacteristicsUseCase(
                         shutterRange = effectiveCharacteristics.shutterRange,
                         command = command
                     )
-                    effectiveCharacteristics = effectiveCharacteristics.copy(shutterValue = computedShutter)
+                    effectiveCharacteristics =
+                        effectiveCharacteristics.copy(shutterValue = computedShutter)
                 }
             }
 
@@ -127,7 +128,8 @@ class SetInputCharacteristicsUseCase(
                     )
 
                     val saveStart = System.currentTimeMillis()
-                    val savedUri = imageStorageRepository.saveCapturedPhoto(frame, effectiveCharacteristics)
+                    val savedUri =
+                        imageStorageRepository.saveCapturedPhoto(frame, effectiveCharacteristics)
                     val saveEnd = System.currentTimeMillis()
                     val saveFromClick = if (clickTime > 0) saveEnd - clickTime else 0
                     Log.d(
@@ -136,7 +138,8 @@ class SetInputCharacteristicsUseCase(
                     )
 
                     if (savedUri != null) {
-                        val currentBitmap = cameraRepository.subscribeCameraSettings().value?.capturedBitmap
+                        val currentBitmap =
+                            cameraRepository.subscribeCameraSettings().value?.capturedBitmap
                         if (currentBitmap != null) {
                             cameraRepository.setCapturedBitmap(currentBitmap, savedUri.toString())
                         }
@@ -161,9 +164,17 @@ class SetInputCharacteristicsUseCase(
                 var currentTrackedIso = effectiveCharacteristics.isoValue ?: 100
                 var currentTrackedShutter = effectiveCharacteristics.shutterValue ?: 33_333_333L
 
+                val initialIsShutterPriority = isShutterPriority
+
                 try {
                     histogramProcessor.histogramFlow
                         .sample(1000.milliseconds)
+                        .takeWhile {
+                            val current = settingsRepository.getCharacteristics()
+                            val shutterP = current.shutterValue != null && current.isoValue == null
+                            val isoP = current.isoValue != null && current.shutterValue == null
+                            if (initialIsShutterPriority) shutterP else isoP
+                        }
                         .collect { histogram ->
                             if (histogram.isEmpty()) return@collect
 
@@ -171,7 +182,7 @@ class SetInputCharacteristicsUseCase(
                             val command = exposureCalculator.calculateCommand(currentLum)
 
                             var hasChanged = false
-                            if (isShutterPriority) {
+                            if (initialIsShutterPriority) {
                                 val newIso = exposureCalculator.adjustIso(
                                     currentIso = currentTrackedIso,
                                     isoRange = effectiveCharacteristics.isoRange,
@@ -179,7 +190,8 @@ class SetInputCharacteristicsUseCase(
                                 )
                                 if (newIso != currentTrackedIso) {
                                     currentTrackedIso = newIso
-                                    effectiveCharacteristics = effectiveCharacteristics.copy(isoValue = newIso)
+                                    effectiveCharacteristics =
+                                        effectiveCharacteristics.copy(isoValue = newIso)
                                     hasChanged = true
                                 }
                             } else {
@@ -190,7 +202,8 @@ class SetInputCharacteristicsUseCase(
                                 )
                                 if (newShutter != currentTrackedShutter) {
                                     currentTrackedShutter = newShutter
-                                    effectiveCharacteristics = effectiveCharacteristics.copy(shutterValue = newShutter)
+                                    effectiveCharacteristics =
+                                        effectiveCharacteristics.copy(shutterValue = newShutter)
                                     hasChanged = true
                                 }
                             }
@@ -239,13 +252,17 @@ class SetInputCharacteristicsUseCase(
         val cameraCharacteristicsFlow = cameraRepository.subscribeCameraSettings()
             .onStart { emit(cameraRepository.subscribeCameraSettings().value) }
             .distinctUntilChanged()
-
-        // 4. Объединение данных.
+        // 4. Поток захваченных кадров (превью bitmap).
+        val capturedImageFlow = frameCaptureProcessor.subscribePreviewBitmap()
+            .onStart { emit(null) }
+            .distinctUntilChanged()
+        // 5. Объединение данных.
         return combine(
+            capturedImageFlow,
             cameraCharacteristicsFlow,
             histogramFlow,
             settingsFlow
-        ) { cameraData, histogram, settings ->
+        ) { capturedImageFlow,cameraData, histogram, settings ->
             // Если данных от камеры еще нет, берем данные из настроек как базу
             val base = cameraData ?: settings
             base.copy(
@@ -265,7 +282,8 @@ class SetInputCharacteristicsUseCase(
                 externalFlashPower = settings.externalFlashPower,
                 histogramEnabled = settings.histogramEnabled,
                 isSubscribed = base.isSubscribed,
-                histogramData = histogram.toMutableMap()
+                histogramData = histogram.toMutableMap(),
+                capturedBitmap = capturedImageFlow
             )
         }.catch { e ->
             Log.e(LOG_TAG, "Subscription error: ${e.message}")
