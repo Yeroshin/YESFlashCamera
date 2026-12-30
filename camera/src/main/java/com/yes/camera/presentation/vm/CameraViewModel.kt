@@ -14,7 +14,6 @@ import com.yes.camera.domain.usecase.CloseCameraUseCase
 import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
 import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
-import com.yes.camera.domain.usecase.SubscribeCameraSettingsUseCase
 import com.yes.camera.domain.usecase.SubscribeCapturedPhotoUseCase
 import com.yes.camera.presentation.contract.CameraContract.*
 import com.yes.camera.presentation.contract.CaptureTimingTracker
@@ -40,7 +39,6 @@ class CameraViewModel(
     private val closeCameraUseCase: CloseCameraUseCase,
     private val setInputCharacteristicsUseCase: SetInputCharacteristicsUseCase,
     private val saveCapturedImageUseCase: SaveCapturedImageUseCase,
-    private val subscribeCameraSettingsUseCase: SubscribeCameraSettingsUseCase,
     private val clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase,
     private val subscribeCapturedPhotoUseCase: SubscribeCapturedPhotoUseCase,
 ) : BaseViewModel<Event, State, Effect>() {
@@ -58,7 +56,7 @@ class CameraViewModel(
             onError = { Log.e(TAG, "Error preloading initial settings: ${it.message}") },
             onComplete = { Log.d(TAG, "Preloaded initial settings sequence completed") },
             block = {
-                val initialData = subscribeCameraSettingsUseCase().first()
+                val initialData = setInputCharacteristicsUseCase.subscribeCameraSettings().first()
                 _characteristicsInternal.value = mapper.map(initialData)
                 Log.d(TAG, "Preloaded initial settings successfully in init")
             }
@@ -294,7 +292,7 @@ class CameraViewModel(
                     }
                 )
 
-                subscribeCameraSettingsUseCase()
+                setInputCharacteristicsUseCase.subscribeCameraSettings()
                     .collect { domainCharacteristics ->
                         val newBitmap = domainCharacteristics.capturedBitmap
 
@@ -342,7 +340,6 @@ class CameraViewModel(
         private val closeCameraUseCase: CloseCameraUseCase,
         private val setInputCharacteristicsUseCase: SetInputCharacteristicsUseCase,
         private val saveCapturedImageUseCase: SaveCapturedImageUseCase,
-        private val subscribeCameraSettingsUseCase: SubscribeCameraSettingsUseCase,
         private val clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase,
         private val subscribeCapturedPhotoUseCase: SubscribeCapturedPhotoUseCase,
     ) : ViewModelProvider.Factory {
@@ -354,7 +351,6 @@ class CameraViewModel(
                 closeCameraUseCase,
                 setInputCharacteristicsUseCase,
                 saveCapturedImageUseCase,
-                subscribeCameraSettingsUseCase,
                 clearCapturedBitmapUseCase,
                 subscribeCapturedPhotoUseCase,
             ) as T

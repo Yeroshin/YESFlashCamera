@@ -27,7 +27,6 @@ import com.yes.camera.domain.usecase.ExternalFlashDetector
 import com.yes.camera.domain.usecase.OpenCameraUseCase
 import com.yes.camera.domain.usecase.SaveCapturedImageUseCase
 import com.yes.camera.domain.usecase.SetInputCharacteristicsUseCase
-import com.yes.camera.domain.usecase.SubscribeCameraSettingsUseCase
 import com.yes.camera.domain.usecase.SubscribeCapturedPhotoUseCase
 import com.yes.camera.presentation.mapper.MapperUI
 import com.yes.camera.presentation.vm.CameraViewModel
@@ -84,22 +83,6 @@ class CameraModule {
     ): LocationRepository {
         return LocationRepositoryImpl(cameraLocationProvider)
     }
-    @CameraScope
-    @Provides
-    fun providesSubscribeHistogramUseCase(
-        @CameraDispatcher dispatcher: CoroutineDispatcher,
-        cameraRepository: CameraRepository,
-        settingsRepository: SettingsRepository,
-        histogramFrameProcessor: HistogramFrameProcessor
-    ): SubscribeCameraSettingsUseCase {
-        return SubscribeCameraSettingsUseCase(
-            dispatcher,
-            cameraRepository,
-            settingsRepository,
-            histogramFrameProcessor
-        )
-    }
-
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @Provides
     fun providesSubscribeCapturedPhotoUseCase(
@@ -258,7 +241,8 @@ class CameraModule {
         cameraMapper: CameraMapper,
         externalFlashDetectionHandler: ExternalFlashDetectionHandler,
         frameCaptureProcessor: FrameCaptureProcessor,
-        histogramProcessor: LumaProcessor
+        histogramProcessor: LumaProcessor,
+        histogramFrameProcessor: HistogramFrameProcessor
     ): SetInputCharacteristicsUseCase {
         return SetInputCharacteristicsUseCase(
             dispatcher,
@@ -269,7 +253,8 @@ class CameraModule {
             externalFlashDetectionHandler,
             cameraMapper,
             frameCaptureProcessor = frameCaptureProcessor,
-            histogramProcessor = histogramProcessor
+            histogramProcessor = histogramProcessor,
+            histogramFrameProcessor = histogramFrameProcessor
         )
     }
 
@@ -307,7 +292,6 @@ class CameraModule {
         closeCameraUseCase: CloseCameraUseCase,
         setInputCharacteristicsUseCase: SetInputCharacteristicsUseCase,
         saveCapturedImageUseCase: SaveCapturedImageUseCase,
-        subscribeCameraSettingsUseCase: SubscribeCameraSettingsUseCase,
         clearCapturedBitmapUseCase: ClearCapturedBitmapUseCase,
         subscribeCapturedPhotoUseCase: SubscribeCapturedPhotoUseCase
     ): CameraViewModel.Factory {
@@ -317,7 +301,6 @@ class CameraModule {
             closeCameraUseCase,
             setInputCharacteristicsUseCase,
             saveCapturedImageUseCase,
-            subscribeCameraSettingsUseCase,
             clearCapturedBitmapUseCase,
             subscribeCapturedPhotoUseCase
         )

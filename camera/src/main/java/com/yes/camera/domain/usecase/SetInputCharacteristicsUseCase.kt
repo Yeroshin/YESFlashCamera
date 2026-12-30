@@ -8,25 +8,35 @@ import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.mapper.CameraSettingsMapper
+import com.yes.camera.data.repository.HistogramFrameProcessor
+import com.yes.camera.data.repository.SettingsRepository
+import com.yes.camera.domain.model.AbstractFrame
+import com.yes.camera.domain.model.CapturedPhotoData
+import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.domain.repository.FrameCaptureProcessor
 import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.camera.domain.repository.LocationRepository
 import com.yes.camera.domain.repository.LumaProcessor
-import com.yes.camera.data.repository.SettingsRepository
-import com.yes.camera.domain.model.CapturedPhotoData
-import com.yes.camera.domain.model.Characteristics
-import com.yes.camera.domain.model.AbstractFrame
 import com.yes.camera.presentation.contract.CaptureTimingTracker
 import com.yes.shared.domain.UseCase
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.sample
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @SuppressLint("NewApi")
 class SetInputCharacteristicsUseCase(
     dispatcher: CoroutineDispatcher,
@@ -39,7 +49,8 @@ class SetInputCharacteristicsUseCase(
     private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper(),
     private val frameCaptureProcessor: FrameCaptureProcessor,
     private val histogramProcessor: LumaProcessor,
-    private val exposureCalculator: ExposureCalculator = ExposureCalculator()
+    private val exposureCalculator: ExposureCalculator = ExposureCalculator(),
+    private val histogramFrameProcessor: HistogramFrameProcessor = HistogramFrameProcessor()
 ) : UseCase<SetInputCharacteristicsUseCase.Params, Unit>(dispatcher) {
 
     private val LOG_TAG = "TIMING_CAPTURE"
@@ -193,6 +204,72 @@ class SetInputCharacteristicsUseCase(
                     Log.d(LOG_TAG, "Continuous priority tracking stopped: ${e.message}")
                 }
             }
+        }
+    }
+
+    fun subscribeCameraSettings(): Flow<Characteristics> {
+        // 1. Поток настроек.
+        val settingsFlow = settingsRepository.subscribeSettings()
+            .onStart { emit(settingsRepository.getCharacteristics()) }
+            .distinctUntilChanged()
+
+        // 2. Поток гистограммы.
+        val histogramFlow = settingsFlow
+            .flatMapLatest { settings ->
+                if (settings.histogramEnabled) {
+                    flow {
+                        cameraRepository.addYuvAnalyzer(histogramFrameProcessor)
+                        try {
+                            histogramFrameProcessor.histogramFlow
+                                .sample(100.milliseconds)
+                                .collect { emit(it) }
+                        } finally {
+                            cameraRepository.removeYuvAnalyzer(histogramFrameProcessor)
+                        }
+                    }
+                } else {
+                    flowOf(emptyMap())
+                }
+            }
+            .onStart { emit(emptyMap()) }
+            .distinctUntilChanged()
+
+        // 3. Поток характеристик из камеры. 
+        // Начинаем с текущего значения (даже если оно null), чтобы не блокировать combine.
+        val cameraCharacteristicsFlow = cameraRepository.subscribeCameraSettings()
+            .onStart { emit(cameraRepository.subscribeCameraSettings().value) }
+            .distinctUntilChanged()
+
+        // 4. Объединение данных.
+        return combine(
+            cameraCharacteristicsFlow,
+            histogramFlow,
+            settingsFlow
+        ) { cameraData, histogram, settings ->
+            // Если данных от камеры еще нет, берем данные из настроек как базу
+            val base = cameraData ?: settings
+            base.copy(
+                isoValue = settings.isoValue,
+                shutterValue = settings.shutterValue,
+                wbValue = settings.wbValue,
+                wbMode = settings.wbMode ?: base.wbMode,
+                focusValue = settings.focusValue,
+                focusMode = settings.focusMode ?: base.focusMode,
+                fullscreen = settings.fullscreen,
+                resolution = settings.resolution,
+                imgFormat = settings.imgFormat,
+                supportsRaw = cameraData?.supportsRaw ?: settings.supportsRaw,
+                gridEnabled = settings.gridEnabled,
+                saveLocation = settings.saveLocation,
+                externalFlash = settings.externalFlash,
+                externalFlashPower = settings.externalFlashPower,
+                histogramEnabled = settings.histogramEnabled,
+                isSubscribed = base.isSubscribed,
+                histogramData = histogram.toMutableMap()
+            )
+        }.catch { e ->
+            Log.e(LOG_TAG, "Subscription error: ${e.message}")
+            throw e
         }
     }
 
