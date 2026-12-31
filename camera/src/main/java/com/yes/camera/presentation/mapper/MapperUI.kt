@@ -331,7 +331,9 @@ class MapperUI(
             filePath = reality.filePath,
             isCaptureRequested = intent.isCaptureRequested,
 
-            characteristicsItems = hardwareMapped.characteristicsItems
+            characteristicsItems = hardwareMapped.characteristicsItems,
+            shutterItems = hardwareMapped.shutterItems,
+            isoItems = hardwareMapped.isoItems
         )
     }
 
