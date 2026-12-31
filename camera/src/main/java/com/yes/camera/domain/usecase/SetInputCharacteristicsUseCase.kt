@@ -62,10 +62,13 @@ class SetInputCharacteristicsUseCase(
         val iso = effectiveCharacteristics.isoValue
         val isShutterPriority = shutter != null && iso == null
         val isIsoPriority = iso != null && shutter == null
+        val isFullyAutoExposure = shutter == null && iso == null
+
+        Log.d("EXPOSURE_DEBUG", "run: shutter=$shutter, iso=$iso, isCaptureRequested=${effectiveCharacteristics.isCaptureRequested}, isShutterPriority=$isShutterPriority, isIsoPriority=$isIsoPriority, isFullyAutoExposure=$isFullyAutoExposure")
 
         if (effectiveCharacteristics.isCaptureRequested) {
             // Single frame capture request: calculate parameter once from latest histogram snapshot
-            if (isShutterPriority || isIsoPriority) {
+            if (isShutterPriority || isIsoPriority || isFullyAutoExposure) {
                 val histogram = try {
                     histogramProcessor.histogramFlow.first()
                 } catch (_: Exception) {
@@ -74,22 +77,45 @@ class SetInputCharacteristicsUseCase(
 
                 val currentLum = exposureCalculator.calculateMeanLuminance(histogram)
                 val command = exposureCalculator.calculateCommand(currentLum)
+                Log.d("EXPOSURE_DEBUG", "Single capture: currentLum=$currentLum, command=$command")
 
                 if (isShutterPriority) {
+                    val currentCameraData = cameraRepository.subscribeCameraSettings().value
+                    val startingIso = currentCameraData?.actualIso ?: currentCameraData?.isoValue ?: effectiveCharacteristics.isoValue ?: 100
                     val computedIso = exposureCalculator.adjustIso(
-                        currentIso = effectiveCharacteristics.isoValue ?: 100,
+                        currentIso = startingIso,
                         isoRange = effectiveCharacteristics.isoRange,
                         command = command
                     )
                     effectiveCharacteristics = effectiveCharacteristics.copy(isoValue = computedIso)
-                } else {
+                    Log.d("EXPOSURE_DEBUG", "ShutterPriority single capture: startingIso=$startingIso, computedIso=$computedIso")
+                } else if (isIsoPriority) {
+                    val currentCameraData = cameraRepository.subscribeCameraSettings().value
+                    val startingShutter = currentCameraData?.actualShutter ?: currentCameraData?.shutterValue ?: effectiveCharacteristics.shutterValue ?: 33_333_333L
                     val computedShutter = exposureCalculator.adjustShutter(
-                        currentShutter = effectiveCharacteristics.shutterValue ?: 33_333_333L,
+                        currentShutter = startingShutter,
                         shutterRange = effectiveCharacteristics.shutterRange,
                         command = command
                     )
                     effectiveCharacteristics =
                         effectiveCharacteristics.copy(shutterValue = computedShutter)
+                    Log.d("EXPOSURE_DEBUG", "IsoPriority single capture: startingShutter=$startingShutter, computedShutter=$computedShutter")
+                } else if (isFullyAutoExposure) {
+                    val currentCameraData = cameraRepository.subscribeCameraSettings().value
+                    val startingShutter = currentCameraData?.actualShutter ?: currentCameraData?.shutterValue ?: effectiveCharacteristics.shutterValue ?: 33_333_333L
+                    val startingIso = currentCameraData?.actualIso ?: currentCameraData?.isoValue ?: effectiveCharacteristics.isoValue ?: 50
+                    val (computedShutter, computedIso) = exposureCalculator.adjustAutoExposure(
+                        currentShutter = startingShutter,
+                        shutterRange = effectiveCharacteristics.shutterRange,
+                        currentIso = startingIso,
+                        isoRange = effectiveCharacteristics.isoRange,
+                        command = command
+                    )
+                    effectiveCharacteristics = effectiveCharacteristics.copy(
+                        shutterValue = computedShutter,
+                        isoValue = computedIso
+                    )
+                    Log.d("EXPOSURE_DEBUG", "FullyAuto single capture: startingShutter=$startingShutter, startingIso=$startingIso -> computedShutter=$computedShutter, computedIso=$computedIso")
                 }
             }
 
@@ -159,12 +185,14 @@ class SetInputCharacteristicsUseCase(
             // Send initial capture request to camera
             cameraRepository.startPreviewCaptureRequest(effectiveCharacteristics)
 
-            // Continuous exposure monitoring in priority modes
-            if (isShutterPriority || isIsoPriority) {
-                var currentTrackedIso = effectiveCharacteristics.isoValue ?: 100
-                var currentTrackedShutter = effectiveCharacteristics.shutterValue ?: 33_333_333L
+            // Continuous exposure monitoring in priority or fully auto modes
+            if (isShutterPriority || isIsoPriority || isFullyAutoExposure) {
+                val currentCameraData = cameraRepository.subscribeCameraSettings().value
+                var currentTrackedIso = currentCameraData?.actualIso ?: currentCameraData?.isoValue ?: effectiveCharacteristics.isoValue ?: 50
+                var currentTrackedShutter = currentCameraData?.actualShutter ?: currentCameraData?.shutterValue ?: effectiveCharacteristics.shutterValue ?: 33_333_333L
 
                 val initialIsShutterPriority = isShutterPriority
+                val initialIsFullyAuto = isFullyAutoExposure
 
                 try {
                     histogramProcessor.histogramFlow
@@ -173,13 +201,19 @@ class SetInputCharacteristicsUseCase(
                             val current = settingsRepository.getCharacteristics()
                             val shutterP = current.shutterValue != null && current.isoValue == null
                             val isoP = current.isoValue != null && current.shutterValue == null
-                            if (initialIsShutterPriority) shutterP else isoP
+                            val fullyAuto = current.shutterValue == null && current.isoValue == null
+                            when {
+                                initialIsShutterPriority -> shutterP
+                                initialIsFullyAuto -> fullyAuto
+                                else -> isoP
+                            }
                         }
                         .collect { histogram ->
                             if (histogram.isEmpty()) return@collect
 
                             val currentLum = exposureCalculator.calculateMeanLuminance(histogram)
                             val command = exposureCalculator.calculateCommand(currentLum)
+                            Log.d("EXPOSURE_DEBUG", "Continuous tracking: currentLum=$currentLum, command=$command, currentTrackedShutter=$currentTrackedShutter, currentTrackedIso=$currentTrackedIso")
 
                             var hasChanged = false
                             if (initialIsShutterPriority) {
@@ -188,10 +222,29 @@ class SetInputCharacteristicsUseCase(
                                     isoRange = effectiveCharacteristics.isoRange,
                                     command = command
                                 )
+                                Log.d("EXPOSURE_DEBUG", "ShutterPriority tracking: newIso=$newIso, oldIso=$currentTrackedIso")
                                 if (newIso != currentTrackedIso) {
                                     currentTrackedIso = newIso
                                     effectiveCharacteristics =
                                         effectiveCharacteristics.copy(isoValue = newIso)
+                                    hasChanged = true
+                                }
+                            } else if (initialIsFullyAuto) {
+                                val (newShutter, newIso) = exposureCalculator.adjustAutoExposure(
+                                    currentShutter = currentTrackedShutter,
+                                    shutterRange = effectiveCharacteristics.shutterRange,
+                                    currentIso = currentTrackedIso,
+                                    isoRange = effectiveCharacteristics.isoRange,
+                                    command = command
+                                )
+                                Log.d("EXPOSURE_DEBUG", "FullyAuto tracking: newShutter=$newShutter, newIso=$newIso, oldShutter=$currentTrackedShutter, oldIso=$currentTrackedIso")
+                                if (newShutter != currentTrackedShutter || newIso != currentTrackedIso) {
+                                    currentTrackedShutter = newShutter
+                                    currentTrackedIso = newIso
+                                    effectiveCharacteristics = effectiveCharacteristics.copy(
+                                        shutterValue = newShutter,
+                                        isoValue = newIso
+                                    )
                                     hasChanged = true
                                 }
                             } else {
@@ -200,6 +253,7 @@ class SetInputCharacteristicsUseCase(
                                     shutterRange = effectiveCharacteristics.shutterRange,
                                     command = command
                                 )
+                                Log.d("EXPOSURE_DEBUG", "IsoPriority tracking: newShutter=$newShutter, oldShutter=$currentTrackedShutter")
                                 if (newShutter != currentTrackedShutter) {
                                     currentTrackedShutter = newShutter
                                     effectiveCharacteristics =
@@ -209,12 +263,13 @@ class SetInputCharacteristicsUseCase(
                             }
 
                             if (hasChanged) {
-                                // Only update camera hardware preview request; do NOT persist computed priority value to settingsRepository
+                                Log.d("EXPOSURE_DEBUG", "Parameters changed, updating preview capture request: shutter=${effectiveCharacteristics.shutterValue}, iso=${effectiveCharacteristics.isoValue}")
+                                // Only update camera hardware preview request; do NOT persist computed value to settingsRepository
                                 cameraRepository.startPreviewCaptureRequest(effectiveCharacteristics)
                             }
                         }
                 } catch (e: Exception) {
-                    Log.d(LOG_TAG, "Continuous priority tracking stopped: ${e.message}")
+                    Log.d(LOG_TAG, "Continuous tracking stopped: ${e.message}")
                 }
             }
         }
@@ -262,13 +317,13 @@ class SetInputCharacteristicsUseCase(
             cameraCharacteristicsFlow,
             histogramFlow,
             settingsFlow
-        ) { capturedImageFlow,cameraData, histogram, settings ->
+        ) { capturedImageFlow, cameraData, histogram, settings ->
             // Если данных от камеры еще нет, берем данные из настроек как базу
             val base = cameraData ?: settings
             base.copy(
-                isoValue = settings.isoValue,
-                shutterValue = settings.shutterValue,
-                wbValue = settings.wbValue,
+                isoValue = cameraData?.actualIso ?: settings.isoValue,
+                shutterValue = cameraData?.actualShutter ?: settings.shutterValue,
+                wbValue = cameraData?.actualWbKelvin ?: settings.wbValue,
                 wbMode = settings.wbMode ?: base.wbMode,
                 focusValue = settings.focusValue,
                 focusMode = settings.focusMode ?: base.focusMode,

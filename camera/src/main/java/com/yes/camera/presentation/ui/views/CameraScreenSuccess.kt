@@ -196,21 +196,24 @@ fun CameraScreenSuccess(
             RadioUiItem(id = data.id) { isSelected ->
                 when (data) {
                     is RadioGroupItem.IconItem -> {
+                        val isValid = LocalItemValid.current
                         val activeColor = AppTheme.colors.primaryAccent
                         val normalColor = AppTheme.colors.textPrimary
+                        val redColor = AppTheme.colors.recordActive
+                        val color = if (isValid) redColor else if (isSelected) activeColor else normalColor
                         val shadowColor = AppTheme.colors.shadow
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = data.title,
                                 style = TextStyle(
-                                    color = if (isSelected) activeColor else normalColor,
+                                    color = color,
                                     fontSize = 8.sp,
                                     shadow = Shadow(shadowColor, Offset(5f, 5f), 5f)
                                 )
                             )
                             VectorShadow(
                                 Modifier.size(AppTheme.dimens.iconSmall),
-                                vectorColor = if (isSelected) activeColor else AppTheme.colors.iconPrimary,
+                                vectorColor = if (isValid) redColor else if (isSelected) activeColor else AppTheme.colors.iconPrimary,
                                 shadowColor = shadowColor,
                                 resId = data.iconRes
                             )

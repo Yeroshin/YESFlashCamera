@@ -229,8 +229,9 @@ class CameraViewModel(
 
         previewJob?.cancel()
         persistenceJob?.cancel()
+        captureJob?.cancel()
 
-        if (isExternalFlashActive && captureJob?.isActive == true) {
+        if (isExternalFlashActive) {
             withUseCaseScope(
                 onError = { Log.e(TAG, "Sync characteristics update error: ${it.message}") },
                 onComplete = { Log.d(TAG, "Sync characteristics update completed") },
@@ -239,10 +240,6 @@ class CameraViewModel(
                 }
             )
         } else {
-            if (finalCharacteristics.isCaptureRequested) {
-                captureJob?.cancel()
-            }
-
             captureJob = withUseCaseScope(
                 onError = { Log.e(TAG, "Characteristics update error: ${it.message}") },
                 onComplete = { Log.d(TAG, "Characteristics update sequence completed") },
@@ -250,8 +247,22 @@ class CameraViewModel(
             )
         }
     }
-
+    private var activeSurfaceTexture: SurfaceTexture? = null
+    private var activeBackCamera: Boolean? = null
     private fun openCamera(backCamera: Boolean?, surfaceTexture: SurfaceTexture) {
+        // Игнорируем дублирующий вызов с теми же параметрами, если запуск уже идет
+        if (subscriptionJob?.isActive == true &&
+            activeSurfaceTexture === surfaceTexture &&
+            activeBackCamera == backCamera
+        ) {
+            Log.d(TAG, "Duplicate openCamera event ignored")
+            return
+        }
+
+        activeSurfaceTexture = surfaceTexture
+        activeBackCamera = backCamera
+
+
         val startTime = System.currentTimeMillis()
         Log.d("TIMING_CAMERA_STARTUP", "[T=0ms | $startTime] 01. CameraVM: openCamera event received")
         subscriptionJob?.cancel()
@@ -325,6 +336,10 @@ class CameraViewModel(
     }
 
     private fun closeCamera() {
+        activeSurfaceTexture = null
+        activeBackCamera = null
+        subscriptionJob?.cancel() // Обязательно отменяем активное открытие/подписку
+
         withUseCaseScope(
             onError = { Log.e(TAG, "Close camera error: ${it.message}") },
             onComplete = { Log.d(TAG, "Camera closing sequence completed") },

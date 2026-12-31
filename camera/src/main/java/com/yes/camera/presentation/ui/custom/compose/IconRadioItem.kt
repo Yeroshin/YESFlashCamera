@@ -10,12 +10,15 @@ import com.yes.shared.presentation.ui.theme.AppTheme
 fun createIconRadioItem(
     id: RadioGroupItem,
     resId: Int?,
+    valid: Boolean = false
 ): RadioUiItem<RadioGroupItem> {
-    return RadioUiItem(id = id) { selected ->
+    return RadioUiItem(id = id, valid = valid) { selected ->
         resId?.let {
+            val isValid = LocalItemValid.current
+            val color = if (isValid) AppTheme.colors.recordActive else if (selected) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary
             VectorShadow(
                 Modifier.size(AppTheme.dimens.iconDefault),
-                vectorColor = if (selected) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
+                vectorColor = color,
                 shadowColor = AppTheme.colors.shadow,
                 resId = it
             )
@@ -28,9 +31,11 @@ fun IconRadioContent(
     resId: Int,
     selected: Boolean
 ) {
+    val isValid = LocalItemValid.current
+    val color = if (isValid) AppTheme.colors.recordActive else if (selected) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary
     VectorShadow(
         Modifier.size(AppTheme.dimens.iconDefault),
-        vectorColor = if (selected) AppTheme.colors.primaryAccent else AppTheme.colors.iconPrimary,
+        vectorColor = color,
         shadowColor = AppTheme.colors.shadow,
         resId = resId
     )

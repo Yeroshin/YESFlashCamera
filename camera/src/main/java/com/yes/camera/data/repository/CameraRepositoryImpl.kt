@@ -72,9 +72,13 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.util.Arrays
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.ln
 
@@ -343,47 +347,100 @@ class CameraRepositoryImpl(
     }
 
     @SuppressLint("MissingPermission")
-    override fun openCamera(backCamera: Boolean): StateFlow<Characteristics?> {
-        try {
-            val facing = if (backCamera) CameraCharacteristics.LENS_FACING_BACK else CameraCharacteristics.LENS_FACING_FRONT
-            val camera = cameraManager.cameraIdList.firstOrNull { id ->
-                cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == facing
-            } ?: cameraManager.cameraIdList.firstOrNull()
+    override suspend fun openCamera(backCamera: Boolean): StateFlow<Characteristics?> {
+        closeCameraInternal()
 
-            if (camera != null) {
-                cameraCharacteristics = cameraManager.getCameraCharacteristics(camera)
-                val currentSubscribed = _settingsFlow.value?.isSubscribed ?: false
-                val repoSettings = getCameraCharacteristics(camera)
-                _settingsFlow.value = repoSettings.copy(isSubscribed = currentSubscribed)
-                cameraManager.openCamera(camera, cameraThreadManager.executor, object : CameraDevice.StateCallback() {
-                    override fun onOpened(device: CameraDevice) {
-                        cameraDevice = device
+            val facing = if (backCamera) CameraCharacteristics.LENS_FACING_BACK else CameraCharacteristics.LENS_FACING_FRONT
+        val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+            cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == facing
+        } ?: cameraManager.cameraIdList.firstOrNull()
+        ?: throw IllegalStateException("No camera found")
+
+        cameraCharacteristics = cameraManager.getCameraCharacteristics(cameraId)
+        val currentSubscribed = _settingsFlow.value?.isSubscribed ?: false
+        val repoSettings = getCameraCharacteristics(cameraId)
+        _settingsFlow.value = repoSettings.copy(isSubscribed = currentSubscribed)
+
+
+        // Ждем реального открытия CameraDevice через onOpened
+        val device = suspendCancellableCoroutine<CameraDevice> { cont ->
+            cameraManager.openCamera(cameraId, cameraThreadManager.executor, object : CameraDevice.StateCallback() {
+                override fun onOpened(openedDevice: CameraDevice) {
+                    if (cont.isActive) {
+                        cont.resume(openedDevice)
+                    } else {
+                        openedDevice.close()
                     }
-                    override fun onDisconnected(device: CameraDevice) {
-                        device.close()
-                    }
-                    override fun onError(device: CameraDevice, error: Int) {
-                        device.close()
-                    }
-                })
+                }
+
+                override fun onDisconnected(disconnectedDevice: CameraDevice) {
+                    disconnectedDevice.close()
+                    if (currentCameraDevice == disconnectedDevice) currentCameraDevice = null
+                    if (cont.isActive) cont.resumeWithException(RuntimeException("Camera disconnected"))
+                }
+
+                override fun onError(errorDevice: CameraDevice, error: Int) {
+                    errorDevice.close()
+                    if (currentCameraDevice == errorDevice) currentCameraDevice = null
+                    if (cont.isActive) cont.resumeWithException(RuntimeException("Camera open error: $error"))
+                }
+            })
+
+            cont.invokeOnCancellation {
+                // Если корутину отменили во время открытия, ресурсы закроются при следующем lock или в closeCamera
             }
-        } catch (e: Exception) {
-            Log.e("CameraRepository", "Open camera error: ${e.message}", e)
+
         }
+
+
+        currentCameraDevice = device
+        cameraDevice = device
         return _characteristicsFlow
     }
 
-    override fun closeCamera() {
+    override suspend fun closeCamera() = cameraMutex.withLock {
+        closeCameraInternal()
+    }
+    private val cameraMutex = Mutex()
+    private var currentCameraDevice: CameraDevice? = null
+    private fun closeCameraInternal() {
         try {
             cameraSession?.close()
             cameraSession = null
-            if (::cameraDevice.isInitialized) {
-                cameraDevice.close()
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Error closing session", e)
+        }
+        try {
+            currentCameraDevice?.close()
+            currentCameraDevice = null
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Error closing device", e)
+        }
+        releaseReadersAndSurfaces()
+        _settingsFlow.update { null }
+    }
+    private fun releaseReadersAndSurfaces() {
+        try {
+            if (::imageReaderYUV.isInitialized) {
+                imageReaderYUV.close()
             }
         } catch (e: Exception) {
-            Log.e("CameraRepository", "Close camera error: ${e.message}", e)
+            Log.e("CameraRepository", "Error closing imageReaderYUV", e)
         }
-        _settingsFlow.update { null }
+        try {
+            if (::imageReaderRaw.isInitialized) {
+                imageReaderRaw.close()
+            }
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Error closing imageReaderRaw", e)
+        }
+        try {
+            if (::previewSurface.isInitialized) {
+                previewSurface.release()
+            }
+        } catch (e: Exception) {
+            Log.e("CameraRepository", "Error releasing previewSurface", e)
+        }
     }
 
     private fun getCameraCharacteristics(id: String): CameraRepositorySettings {
@@ -421,6 +478,14 @@ class CameraRepositoryImpl(
     }
 
     override fun startSession(glSurfaceTexture: SurfaceTexture, characteristics: Characteristics) {
+        val device = currentCameraDevice ?: throw IllegalStateException("CameraDevice is not opened")
+
+        // Очищаем старые ImageReader и Surface перед созданием новых
+        cameraSession?.close()
+        cameraSession = null
+        releaseReadersAndSurfaces()
+
+
         val settings = cameraRepositorySettingsMapper.mapToData(characteristics)
         filePath = settings.filePath
         val width =
@@ -469,6 +534,11 @@ class CameraRepositoryImpl(
         val surfaces = mutableListOf(previewSurface, captureSurfaceYUV)
         if (supportsRaw) {
             surfaces.add(captureSurfaceRaw)
+        }
+        // Проверка валидности перед передачей в Camera2
+        if (surfaces.any { !it.isValid }) {
+            releaseReadersAndSurfaces()
+            throw IllegalStateException("One or more surfaces became invalid before session creation")
         }
 
         val configs = surfaces.map { OutputConfiguration(it) }

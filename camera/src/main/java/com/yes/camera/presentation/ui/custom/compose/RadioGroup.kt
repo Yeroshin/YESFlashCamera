@@ -10,7 +10,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,9 +23,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.yes.shared.presentation.ui.theme.AppTheme
 
+val LocalItemValid = compositionLocalOf { false }
+
 @Immutable
 data class RadioUiItem<T>(
     val id: T,
+    val valid: Boolean = false,
     val content: @Composable (isSelected: Boolean) -> Unit
 )
 
@@ -59,7 +64,9 @@ fun <T> UniversalRadioGroup(
                         .padding(AppTheme.dimens.medium)
                         .graphicsLayer { rotationZ = itemRotation }
                 ) {
-                    item.content(isSelected)
+                    CompositionLocalProvider(LocalItemValid provides item.valid) {
+                        item.content(isSelected)
+                    }
                 }
             }
         }

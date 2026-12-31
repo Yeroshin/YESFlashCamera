@@ -24,6 +24,7 @@ fun TextSelectorContent(
 ) {
     val activeColor = AppTheme.colors.primaryAccent
     val normalColor = AppTheme.colors.textPrimary
+    val redColor = AppTheme.colors.recordActive
     val shadowColor = AppTheme.colors.shadow
 
     val textSize = remember(item.value) {
@@ -38,7 +39,7 @@ fun TextSelectorContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.wrapContentHeight()
     ) {
-        val commonColor = if (isPassed) activeColor else normalColor
+        val commonColor = if (!item.valid) redColor else if (isPassed) activeColor else normalColor
 
         val commonShadow = remember(shadowColor) {
             Shadow(

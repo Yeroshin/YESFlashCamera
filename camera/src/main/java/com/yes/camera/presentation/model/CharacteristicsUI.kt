@@ -3,6 +3,9 @@ package com.yes.camera.presentation.model
 import android.graphics.Bitmap
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
+import com.yes.camera.domain.model.DEFAULT_ISO_VALUES
+import com.yes.camera.domain.model.DEFAULT_SHUTTER_SPEEDS
+import com.yes.camera.domain.model.DEFAULT_WB_VALUES
 import kotlinx.collections.immutable.persistentListOf
 import com.yes.shared.domain.Dimensions
 import kotlinx.collections.immutable.ImmutableList
@@ -58,6 +61,9 @@ data class CharacteristicsUI(
     val isCaptureRequested: Boolean = false,
 
     val histogramData: Map<Int, Int> = emptyMap(),
+    val allStandardShutterSpeeds: Map<Long, String> = DEFAULT_SHUTTER_SPEEDS,
+    val allStandardIsoValues: List<Int> = DEFAULT_ISO_VALUES,
+    val standardWbValues: List<Int> = DEFAULT_WB_VALUES,
     val selectedCategory: SettingsItem = SettingsItem.SHUTTER
 ) {
     val isAutoForSelectedCategory: Boolean
@@ -111,7 +117,8 @@ sealed interface RadioGroupItem  {
 @Immutable
 data class SelectorItem(
     val id: Int,
-    val value: String
+    val value: String,
+    val valid: Boolean = true
 )
 
 enum class SettingsItem  {

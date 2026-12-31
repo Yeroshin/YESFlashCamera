@@ -22,8 +22,8 @@ interface CameraRepository {
     fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String? = null)
     fun getCameraSensorOrientation(backCamera: Boolean): Int
     fun updateCharacteristicsForSwitch(backCamera: Boolean, sensorOrientation: Int)
-    fun openCamera(backCamera: Boolean): StateFlow<Characteristics?>
-    fun closeCamera()
+    suspend fun openCamera(backCamera: Boolean): StateFlow<Characteristics?>
+    suspend fun closeCamera()
     fun startSession(glSurfaceTexture: SurfaceTexture, characteristics: Characteristics)
     fun startPreviewCaptureRequest(characteristics: Characteristics)
     fun removeRenderTargets()

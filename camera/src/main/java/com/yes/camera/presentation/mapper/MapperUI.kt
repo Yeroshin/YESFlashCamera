@@ -14,6 +14,7 @@ import android.hardware.camera2.CameraMetadata.CONTROL_AWB_MODE_WARM_FLUORESCENT
 import androidx.compose.ui.geometry.Offset
 import com.yes.camera.R
 import com.yes.camera.domain.model.Characteristics
+import com.yes.camera.domain.model.DEFAULT_SHUTTER_SPEEDS
 import com.yes.camera.presentation.model.CharacteristicsUI
 import com.yes.camera.presentation.model.ModeItem
 import com.yes.camera.presentation.model.RadioGroupItem
@@ -28,41 +29,6 @@ import kotlin.math.abs
 class MapperUI(
     private val resources: ResourceProvider
 ) {
-    private val allStandardShutterSpeeds = mapOf(
-        250_000L to "1/4000",
-        500_000L to "1/2000",
-        1_000_000L to "1/1000",
-        2_000_000L to "1/500",
-        4_000_000L to "1/250",
-        8_000_000L to "1/125",
-        16_000_000L to "1/60",
-        33_333_333L to "1/30",
-        66_666_666L to "1/15",
-        125_000_000L to "1/8",
-        250_000_000L to "1/4",
-        500_000_000L to "1/2",
-        1_000_000_000L to "1s",
-        2_000_000_000L to "2s",
-        4_000_000_000L to "4s"
-    )
-
-    private val allStandardIsoValues =
-        listOf(50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600)
-    private val standardWbValues =
-        listOf(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000)
-
-    private fun getSupportedShutterSpeeds(range: LongRange): Map<Long, String> {
-        if (range.first <= 0L || range.last <= 0L) return allStandardShutterSpeeds
-        val filtered = allStandardShutterSpeeds.filter { (ns, _) -> ns in range }
-        return if (filtered.isEmpty()) allStandardShutterSpeeds else filtered
-    }
-
-    private fun getSupportedIsoValues(range: IntRange): List<Int> {
-        if (range.first <= 0 || range.last <= 0) return allStandardIsoValues
-        val filtered = allStandardIsoValues.filter { iso -> iso in range }
-        return if (filtered.isEmpty()) allStandardIsoValues else filtered
-    }
-
     private fun generateFocusValues(min: Float, max: Float, step: Float): List<Float> {
         val size = ((max - min) / step).toInt() + 1
         return List(size) { i -> min + i * step }
@@ -74,34 +40,64 @@ class MapperUI(
      * Maps purely from Hardware/Domain reality.
      */
     fun map(characteristics: Characteristics): CharacteristicsUI {
-        val standardShutterSpeeds = getSupportedShutterSpeeds(characteristics.shutterRange)
-        val standardIsoValues = getSupportedIsoValues(characteristics.isoRange)
+        val allStandardShutterSpeeds = characteristics.allStandardShutterSpeeds.ifEmpty {
+            mapOf(
+                250_000L to "1/4000",
+                500_000L to "1/2000",
+                1_000_000L to "1/1000",
+                2_000_000L to "1/500",
+                4_000_000L to "1/250",
+                8_000_000L to "1/125",
+                16_000_000L to "1/60",
+                33_333_333L to "1/30",
+                66_666_666L to "1/15",
+                125_000_000L to "1/8",
+                250_000_000L to "1/4",
+                500_000_000L to "1/2",
+                1_000_000_000L to "1s",
+                2_000_000_000L to "2s",
+                4_000_000_000L to "4s"
+            )
+        }
+        val allStandardIsoValues = characteristics.allStandardIsoValues.ifEmpty {
+            listOf(50, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600)
+        }
+        val standardWbValues = characteristics.standardWbValues.ifEmpty {
+            listOf(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000)
+        }
 
-        val displayShutter = characteristics.shutterValue ?: characteristics.actualShutter
+        val displayShutter = characteristics.actualShutter ?: characteristics.shutterValue
 
-
-        val sortedShutters = standardShutterSpeeds.entries.sortedBy { it.key }
+        val sortedShutters = allStandardShutterSpeeds.entries.sortedBy { it.key }
         val shutterValueStr = displayShutter?.let { s ->
             sortedShutters.minByOrNull { abs(it.key - s) }?.value
         } ?: "1/60"
         val shutterPosition =
             sortedShutters.map { it.value }.indexOf(shutterValueStr).coerceAtLeast(0)
-       /* val shutterItems =if (characteristics.externalFlash){
-            listOf(
-                SelectorItem(0,"1/15")
-            ).toImmutableList()
-        }else {
-            standardShutterSpeeds.entries.sortedBy { it.key }
-                .mapIndexed { i, entry -> SelectorItem(i, entry.value) }.toImmutableList()
-        }*/
-        val shutterItems = standardShutterSpeeds.entries.sortedBy { it.key }
-                .mapIndexed { i, entry -> SelectorItem(i, entry.value) }.toImmutableList()
+
+        val shutterItems = sortedShutters.mapIndexed { i, entry ->
+            val isValid = if (characteristics.shutterRange.first > 0L && characteristics.shutterRange.last > 0L) {
+                entry.key in characteristics.shutterRange
+            } else {
+                true
+            }
+            SelectorItem(i, entry.value, valid = isValid)
+        }.toImmutableList()
 
 
         ////////////////////
-        val displayIso = characteristics.isoValue ?: characteristics.actualIso
-        val isoValue = displayIso?.let { i -> standardIsoValues.minByOrNull { abs(it - i) } }
-        val isoPosition = isoValue?.let { standardIsoValues.indexOf(it) } ?: 0
+        val displayIso = characteristics.actualIso ?: characteristics.isoValue
+        val isoValue = displayIso?.let { i -> allStandardIsoValues.minByOrNull { abs(it - i) } }
+        val isoPosition = isoValue?.let { allStandardIsoValues.indexOf(it) } ?: 0
+
+        val isoItems = allStandardIsoValues.mapIndexed { i, v ->
+            val isValid = if (characteristics.isoRange.first > 0 && characteristics.isoRange.last > 0) {
+                v in characteristics.isoRange
+            } else {
+                true
+            }
+            SelectorItem(i, v.toString(), valid = isValid)
+        }.toImmutableList()
 
         val displayWb = characteristics.actualWbKelvin?.takeIf { it > 0 } ?: characteristics.wbValue
         val wbValueStr = displayWb?.let { "${it}K" } ?: "A"
@@ -216,8 +212,7 @@ class MapperUI(
                 RadioGroupItem.TextItem(SettingsItem.MAGNIFIER, "MAGNIFIER", "1")
             ),
             shutterItems = shutterItems,
-            isoItems = standardIsoValues.mapIndexed { i, v -> SelectorItem(i, v.toString()) }
-                .toImmutableList(),
+            isoItems = isoItems,
             wbItems = standardWbValues.mapIndexed { i, v -> SelectorItem(i, "${v}K") }
                 .toImmutableList(),
             wbModeItems = characteristics.wbModeItems
@@ -281,7 +276,10 @@ class MapperUI(
             magnifierItems = standardMagnifierValues.map { SelectorItem(it.toInt(), it.toString()) }
                 .toImmutableList(),
             magnifierValue = "1",
-            histogramData = characteristics.histogramData
+            histogramData = characteristics.histogramData,
+            allStandardShutterSpeeds = characteristics.allStandardShutterSpeeds,
+            allStandardIsoValues = characteristics.allStandardIsoValues,
+            standardWbValues = characteristics.standardWbValues
         )
     }
 
@@ -340,8 +338,9 @@ class MapperUI(
     fun map(characteristics: CharacteristicsUI): Characteristics {
         val isoValue =
             if (characteristics.isIsoAuto) null else characteristics.isoValue?.toIntOrNull()
+        val shutterSpeeds = characteristics.allStandardShutterSpeeds.ifEmpty { DEFAULT_SHUTTER_SPEEDS }
         val shutterValue =
-            if (characteristics.isShutterAuto) null else allStandardShutterSpeeds.entries.firstOrNull { it.value == characteristics.shutterValue }?.key
+            if (characteristics.isShutterAuto) null else shutterSpeeds.entries.firstOrNull { it.value == characteristics.shutterValue }?.key
 
         val wbValue =
             if (characteristics.isWbAuto) null else characteristics.wbValue?.filter { it.isDigit() }
@@ -414,7 +413,10 @@ class MapperUI(
             histogramEnabled = characteristics.histogramEnabled,
             flashEnabled = characteristics.flashEnabled,
             selfTimerEnabled = characteristics.selfTimerEnabled,
-            isSubscribed = characteristics.isSubscribed
+            isSubscribed = characteristics.isSubscribed,
+            allStandardShutterSpeeds = characteristics.allStandardShutterSpeeds,
+            allStandardIsoValues = characteristics.allStandardIsoValues,
+            standardWbValues = characteristics.standardWbValues
         )
     }
 

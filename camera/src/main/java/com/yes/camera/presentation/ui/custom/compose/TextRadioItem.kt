@@ -19,8 +19,11 @@ fun TextRadioContent(
     value: String,
     selected: Boolean
 ) {
+    val isValid = LocalItemValid.current
     val activeColor = AppTheme.colors.primaryAccent
     val normalColor = AppTheme.colors.textPrimary
+    val redColor = AppTheme.colors.recordActive
+    val color = if (isValid) redColor else if (selected) activeColor else normalColor
     val shadowColor = AppTheme.colors.shadow
     val initialTextSize = AppTheme.dimens.textMedium
 
@@ -28,7 +31,7 @@ fun TextRadioContent(
         Text(
             text = title,
             style = TextStyle(
-                color = if (selected) activeColor else normalColor,
+                color = color,
                 fontSize = 8.sp,
                 shadow = Shadow(shadowColor, Offset(5f, 5f), 5f)
             )
@@ -47,7 +50,7 @@ fun TextRadioContent(
                 }
             },
             style = TextStyle(
-                color = if (selected) activeColor else normalColor,
+                color = color,
                 fontSize = fontSize,
                 shadow = Shadow(shadowColor, Offset(5f, 5f), 5f)
             )

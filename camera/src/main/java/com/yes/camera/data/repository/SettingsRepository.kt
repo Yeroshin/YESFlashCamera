@@ -23,6 +23,9 @@ import com.yes.camera.data.repository.SettingsRepository.PreferencesKeys.TOUCHPO
 import com.yes.camera.data.repository.SettingsRepository.PreferencesKeys.WBMODE
 import com.yes.camera.data.repository.SettingsRepository.PreferencesKeys.WBVALUE
 import com.yes.camera.domain.model.Characteristics
+import com.yes.camera.domain.model.DEFAULT_ISO_VALUES
+import com.yes.camera.domain.model.DEFAULT_SHUTTER_SPEEDS
+import com.yes.camera.domain.model.DEFAULT_WB_VALUES
 import com.yes.shared.data.dataSource.SettingsDataSource
 import com.yes.shared.domain.Dimensions
 import com.yes.shared.domain.ImgFormat
@@ -225,9 +228,18 @@ class SettingsRepository(
         }
     }
 
+    val allStandardShutterSpeeds = DEFAULT_SHUTTER_SPEEDS
+    val allStandardIsoValues = DEFAULT_ISO_VALUES
+    val standardWbValues = DEFAULT_WB_VALUES
+
     // Domain methods mapping via CameraSettingsMapper (used exclusively in repository)
     suspend fun getCharacteristics(): Characteristics {
-        return mapper.mapToDomain(getSettings())
+        val characteristics = mapper.mapToDomain(getSettings())
+        return characteristics.copy(
+            allStandardShutterSpeeds = allStandardShutterSpeeds,
+            allStandardIsoValues = allStandardIsoValues,
+            standardWbValues = standardWbValues
+        )
     }
 
     suspend fun setCharacteristics(characteristics: Characteristics) {
@@ -235,7 +247,14 @@ class SettingsRepository(
     }
 
     fun subscribeSettings(): Flow<Characteristics> {
-        return subscribeSettingsData().map { mapper.mapToDomain(it) }
+        return subscribeSettingsData().map { data ->
+            val characteristics = mapper.mapToDomain(data)
+            characteristics.copy(
+                allStandardShutterSpeeds = allStandardShutterSpeeds,
+                allStandardIsoValues = allStandardIsoValues,
+                standardWbValues = standardWbValues
+            )
+        }
     }
 
     fun subscribeIsoValue(): Flow<Int?> = settingsDataSource.subscribe(ISOVALUE, null)
