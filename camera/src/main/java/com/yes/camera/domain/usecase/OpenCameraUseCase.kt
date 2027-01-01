@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraSettingsMapper
+import com.yes.camera.data.repository.FrameStreamDispatcher
 import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.domain.repository.FrameCaptureProcessor
 import com.yes.camera.domain.repository.LocationRepository
@@ -24,6 +25,7 @@ class OpenCameraUseCase(
     private val locationRepository: LocationRepository,
     private val histogramProcessor: LumaProcessor,
     private val frameCaptureProcessor: FrameCaptureProcessor,
+    private val frameStreamDispatcher: FrameStreamDispatcher,
     private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper()
 ) : UseCase<OpenCameraUseCase.Params, Unit>(dispatcher) {
 
@@ -43,8 +45,8 @@ class OpenCameraUseCase(
         closeCameraUseCase()
         Log.d("TIMING_CAMERA_STARTUP", "[+${System.currentTimeMillis() - startTime}ms] 05. OpenCameraUC: closeCameraUseCase finished")
 
-        cameraRepository.registerProcessor(histogramProcessor)
-        cameraRepository.registerProcessor(frameCaptureProcessor)
+        frameStreamDispatcher.registerProcessor(histogramProcessor)
+        frameStreamDispatcher.registerProcessor(frameCaptureProcessor)
 
         // 2. Считываем сохраненное значение выбранной камеры из settingsrepository
         val savedBack = settingsRepository.getBackCamera()

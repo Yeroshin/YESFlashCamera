@@ -2,10 +2,11 @@ package com.yes.camera.domain.usecase
 
 import android.media.Image
 import android.util.Log
-import com.yes.camera.domain.repository.YuvFrameAnalyzer
+import com.yes.camera.data.model.RefCountedFrame
 import com.yes.camera.domain.model.RawFrame
+import com.yes.camera.domain.repository.FrameProcessor
 
-class ExternalFlashDetector : YuvFrameAnalyzer {
+class ExternalFlashDetector : FrameProcessor {
 
     private val LOG_TAG = "TIMING_CAPTURE"
 
@@ -29,8 +30,12 @@ class ExternalFlashDetector : YuvFrameAnalyzer {
         lastCollectTime = 0L
     }
 
-    override fun analyze(image: Image) {
-        processImage(image, threshold)
+    override fun processFrame(frame: RefCountedFrame) {
+        try {
+            processImage(frame.image, threshold)
+        } finally {
+            frame.release()
+        }
     }
 
     fun processImage(image: Image, threshold: Float) {

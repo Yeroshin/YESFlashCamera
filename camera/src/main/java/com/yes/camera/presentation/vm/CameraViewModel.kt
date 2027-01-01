@@ -306,6 +306,7 @@ class CameraViewModel(
                 setInputCharacteristicsUseCase.subscribeCameraSettings()
                     .collect { domainCharacteristics ->
                         val newBitmap = domainCharacteristics.capturedBitmap
+                        Log.d("TIMING_CAPTURE", "LOG_PATH: 2. CameraViewModel received characteristics flow -> capturedBitmap=${newBitmap != null}")
 
                         _characteristicsInternal.update { currentUi ->
                             val merged = mapper.merge(currentUi, domainCharacteristics)

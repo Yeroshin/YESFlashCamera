@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.mapper.CameraSettingsMapper
+import com.yes.camera.data.repository.FrameStreamDispatcher
 import com.yes.camera.data.repository.HistogramFrameProcessor
 import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.AbstractFrame
@@ -45,6 +46,7 @@ class SetInputCharacteristicsUseCase(
     private val imageStorageRepository: ImageStorageRepository,
     private val locationRepository: LocationRepository,
     private val externalFlashDetectionHandler: ExternalFlashDetectionHandler,
+    private val frameStreamDispatcher: FrameStreamDispatcher,
     private val cameraMapper: CameraMapper = CameraMapper(),
     private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper(),
     private val frameCaptureProcessor: FrameCaptureProcessor,
@@ -286,13 +288,13 @@ class SetInputCharacteristicsUseCase(
             .flatMapLatest { settings ->
                 if (settings.histogramEnabled) {
                     flow {
-                        cameraRepository.addYuvAnalyzer(histogramFrameProcessor)
+                        frameStreamDispatcher.registerProcessor(histogramFrameProcessor)
                         try {
                             histogramFrameProcessor.histogramFlow
                                 .sample(100.milliseconds)
                                 .collect { emit(it) }
                         } finally {
-                            cameraRepository.removeYuvAnalyzer(histogramFrameProcessor)
+                            frameStreamDispatcher.unregisterProcessor(histogramFrameProcessor)
                         }
                     }
                 } else {

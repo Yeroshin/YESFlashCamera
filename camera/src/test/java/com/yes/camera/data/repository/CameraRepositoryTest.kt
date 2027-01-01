@@ -73,7 +73,7 @@ class CameraRepositoryTest {
         builder = mockk<CaptureRequest.Builder>(relaxed = true)
         every { builder.build() } returns mockk()
 
-        repository = CameraRepositoryImpl(cameraThreadManager, context, cameraManager, encoder, CameraMapper())
+        repository = CameraRepositoryImpl(cameraThreadManager, context, cameraManager, encoder, CameraMapper(), FrameStreamDispatcher())
         repository.cameraSession = cameraSession
         repository.persistentBuilder = builder
         repository.cameraDevice = cameraDevice

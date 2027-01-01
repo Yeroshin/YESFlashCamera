@@ -37,8 +37,6 @@ import android.view.Surface
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import com.yes.camera.domain.repository.CameraRepository
-import com.yes.camera.domain.repository.FrameProcessor
-import com.yes.camera.domain.repository.YuvFrameAnalyzer
 import com.yes.camera.data.model.RefCountedFrame
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.mapper.CameraRepositorySettingsMapper
@@ -89,6 +87,7 @@ class CameraRepositoryImpl(
     private val cameraManager: CameraManager,
     private val encoder: MediaEncoder,
     private val cameraMapper: CameraMapper,
+    private val frameStreamDispatcher: FrameStreamDispatcher,
     private val cameraRepositorySettingsMapper: CameraRepositorySettingsMapper = CameraRepositorySettingsMapper()
 ) : CameraRepository {
     var cameraSession: CameraCaptureSession? = null
@@ -144,11 +143,21 @@ class CameraRepositoryImpl(
     }
 
     override fun setCapturedBitmap(bitmap: Bitmap?, photoUri: String?) {
-        _characteristicsFlow.update {
-            it?.copy(
-                capturedBitmap = bitmap,
-                latestPhotoUri = photoUri
-            )
+        Log.d("TIMING_CAPTURE", "LOG_PATH: 1. CameraRepositoryImpl.setCapturedBitmap -> bitmap=${bitmap != null}, uri=$photoUri")
+        _characteristicsFlow.update { current ->
+            if (current != null) {
+                current.copy(
+                    capturedBitmap = bitmap,
+                    latestPhotoUri = photoUri
+                )
+            } else {
+                Characteristics(
+                    capturedBitmap = bitmap,
+                    latestPhotoUri = photoUri,
+                    isoRange = IntRange(0, 0),
+                    shutterRange = LongRange(0, 0)
+                )
+            }
         }
     }
 
@@ -158,49 +167,6 @@ class CameraRepositoryImpl(
     )
 
     override fun subscribeYuvStream(): SharedFlow<RawFrame> = _yuvStreamFlow.asSharedFlow()
-
-    private val _frameStreamFlow = MutableSharedFlow<AbstractFrame>(
-        extraBufferCapacity = 5,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
-
-    override fun subscribeFrameStream(): SharedFlow<AbstractFrame> = _frameStreamFlow.asSharedFlow()
-
-    private val yuvAnalyzers = CopyOnWriteArraySet<YuvFrameAnalyzer>()
-    private val processors = CopyOnWriteArraySet<AndroidFrameProcessor>()
-
-    override fun addYuvAnalyzer(analyzer: YuvFrameAnalyzer) {
-        yuvAnalyzers.add(analyzer)
-        if (analyzer is AndroidFrameProcessor) {
-            processors.add(analyzer)
-        }
-    }
-
-    override fun removeYuvAnalyzer(analyzer: YuvFrameAnalyzer) {
-        yuvAnalyzers.remove(analyzer)
-        if (analyzer is AndroidFrameProcessor) {
-            processors.remove(analyzer)
-        }
-    }
-
-    override fun registerProcessor(processor: FrameProcessor) {
-        require(processor is AndroidFrameProcessor) {
-            "Processor must implement AndroidFrameProcessor"
-        }
-        processors.add(processor)
-        if (processor is YuvFrameAnalyzer) {
-            yuvAnalyzers.add(processor)
-        }
-    }
-
-    override fun unregisterProcessor(processor: FrameProcessor) {
-        if (processor is AndroidFrameProcessor) {
-            processors.remove(processor)
-        }
-        if (processor is YuvFrameAnalyzer) {
-            yuvAnalyzers.remove(processor)
-        }
-    }
 
     private lateinit var imageReaderYUV: ImageReader
     private lateinit var imageReaderRaw: ImageReader
@@ -213,47 +179,7 @@ class CameraRepositoryImpl(
 
     private val listenerYUV = ImageReader.OnImageAvailableListener { reader ->
         val image = reader.acquireLatestImage() ?: return@OnImageAvailableListener
-        val activeAndroid = processors.toList()
-        val activeYuv = yuvAnalyzers.toList()
-
-        val frame = ImageFrame(image)
-        try {
-            val totalRefCount = activeAndroid.size + if (activeYuv.isNotEmpty()) 1 else 0
-            if (totalRefCount > 0) {
-                val sharedFrame = RefCountedFrame(image, totalRefCount)
-
-                for (processor in activeAndroid) {
-                    try {
-                        processor.process(sharedFrame)
-                    } catch (e: Exception) {
-                        Log.e("CameraRepository", "Error in AndroidFrameProcessor: ${e.message}", e)
-                        sharedFrame.release()
-                    }
-                }
-
-                if (activeYuv.isNotEmpty()) {
-                    try {
-                        for (analyzer in activeYuv) {
-                            try {
-                                analyzer.analyze(image)
-                            } catch (e: Exception) {
-                                Log.e("CameraRepository", "Error in YUV analyzer: ${e.message}", e)
-                            }
-                        }
-                    } finally {
-                        sharedFrame.release()
-                    }
-                }
-            } else {
-                image.close()
-            }
-            _frameStreamFlow.tryEmit(frame)
-        } catch (e: Exception) {
-            Log.e("CameraRepository", "Error processing YUV image: ${e.message}", e)
-            frame.closeSafely()
-        } finally {
-            frame.closeSafely()
-        }
+        frameStreamDispatcher.dispatchFrame(image)
     }
 
     private fun emitCapturedPhotoData() {

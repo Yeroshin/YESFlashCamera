@@ -259,6 +259,7 @@ fun CameraScreenSuccess(
     var dismissedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val activeThumbnailBitmap = remember(characteristics.capturedBitmap, dismissedBitmap) {
         val incoming = characteristics.capturedBitmap
+        Log.d("TIMING_CAPTURE", "LOG_PATH: 3. CameraScreenSuccess activeThumbnailBitmap computed -> incoming=${incoming != null}, dismissed=${dismissedBitmap != null}")
         if (incoming != null && incoming != dismissedBitmap) incoming else null
     }
 

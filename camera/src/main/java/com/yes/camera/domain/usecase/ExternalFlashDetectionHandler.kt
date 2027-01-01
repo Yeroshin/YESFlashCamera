@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import com.yes.camera.data.mapper.CameraMapper
+import com.yes.camera.data.repository.FrameStreamDispatcher
 import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.camera.domain.repository.LocationRepository
@@ -11,6 +12,7 @@ import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
 import com.yes.camera.domain.model.RawFrame
+import com.yes.camera.domain.repository.FrameCaptureProcessor
 import kotlinx.coroutines.channels.Channel
 
 class ExternalFlashDetectionHandler(
@@ -19,7 +21,9 @@ class ExternalFlashDetectionHandler(
     private val imageStorageRepository: ImageStorageRepository,
     private val locationRepository: LocationRepository,
     private val cameraMapper: CameraMapper,
-    private val externalFlashDetector: ExternalFlashDetector
+    private val externalFlashDetector: ExternalFlashDetector,
+    private val frameCaptureProcessor: FrameCaptureProcessor,
+    private val frameStreamDispatcher: FrameStreamDispatcher
 ) {
     private val LOG_TAG = "TIMING_CAPTURE"
 
@@ -36,7 +40,7 @@ class ExternalFlashDetectionHandler(
             channel.trySend(bestFrame)
         }
 
-        cameraRepository.addYuvAnalyzer(externalFlashDetector)
+        frameStreamDispatcher.registerProcessor(externalFlashDetector)
 
         try {
             for (bestFrame in channel) {
@@ -71,7 +75,7 @@ class ExternalFlashDetectionHandler(
         } catch (e: Exception) {
             Log.d(LOG_TAG, "External flash collection finished: ${e.message}")
         } finally {
-            cameraRepository.removeYuvAnalyzer(externalFlashDetector)
+            frameStreamDispatcher.unregisterProcessor(externalFlashDetector)
             externalFlashDetector.onPeakFrameCaptured = null
             cameraRepository.removeRenderTargets()
         }
@@ -114,6 +118,7 @@ class ExternalFlashDetectionHandler(
         val bytes = photoData.jpegBytes ?: return
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         if (bitmap != null) {
+            frameCaptureProcessor.emitPreviewBitmap(bitmap)
             cameraRepository.setCapturedBitmap(bitmap, photoUri?.toString())
         }
     }

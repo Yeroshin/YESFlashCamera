@@ -8,6 +8,7 @@ import androidx.annotation.RequiresApi
 import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.data.repository.CameraRepositoryImpl
+import com.yes.camera.data.repository.FrameStreamDispatcher
 import com.yes.camera.data.repository.HistogramFrameProcessor
 import com.yes.camera.data.repository.FrameCaptureProcessorImpl
 import com.yes.camera.domain.repository.FrameCaptureProcessor
@@ -40,8 +41,6 @@ import com.yes.shared.utils.CameraThreadManager
 import dagger.Module
 import dagger.Provides
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 
 @Module
 class CameraModule {
@@ -101,6 +100,12 @@ class CameraModule {
         return CameraMapper()
     }
 
+    @CameraScope
+    @Provides
+    fun providesFrameStreamDispatcher(): FrameStreamDispatcher {
+        return FrameStreamDispatcher()
+    }
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     @CameraScope
     @Provides
@@ -108,14 +113,16 @@ class CameraModule {
         cameraThreadManager: CameraThreadManager,
         context: Context,
         encoder: MediaEncoder,
-        cameraMapper: CameraMapper
+        cameraMapper: CameraMapper,
+        frameStreamDispatcher: FrameStreamDispatcher
     ): CameraRepository {
         return CameraRepositoryImpl(
             cameraThreadManager,
             context,
             context.getSystemService(CAMERA_SERVICE) as CameraManager,
             encoder,
-            cameraMapper
+            cameraMapper,
+            frameStreamDispatcher
         )
     }
 
@@ -140,7 +147,8 @@ class CameraModule {
         closeCameraUseCase: CloseCameraUseCase,
         locationRepository: LocationRepository,
         histogramProcessor: LumaProcessor,
-        frameCaptureProcessor: FrameCaptureProcessor
+        frameCaptureProcessor: FrameCaptureProcessor,
+        frameStreamDispatcher: FrameStreamDispatcher
     ): OpenCameraUseCase {
         return OpenCameraUseCase(
             dispatcher,
@@ -149,7 +157,8 @@ class CameraModule {
             closeCameraUseCase,
             locationRepository,
             histogramProcessor,
-            frameCaptureProcessor
+            frameCaptureProcessor,
+            frameStreamDispatcher
         )
     }
     @CameraScope
@@ -198,7 +207,9 @@ class CameraModule {
         imageStorageRepository: ImageStorageRepository,
         locationRepository: LocationRepository,
         cameraMapper: CameraMapper,
-        externalFlashDetector: ExternalFlashDetector
+        externalFlashDetector: ExternalFlashDetector,
+        frameCaptureProcessor: FrameCaptureProcessor,
+        frameStreamDispatcher: FrameStreamDispatcher
     ): ExternalFlashDetectionHandler {
         return ExternalFlashDetectionHandler(
             cameraRepository,
@@ -206,7 +217,9 @@ class CameraModule {
             imageStorageRepository,
             locationRepository,
             cameraMapper,
-            externalFlashDetector
+            externalFlashDetector,
+            frameCaptureProcessor,
+            frameStreamDispatcher
         )
     }
     @CameraScope
@@ -240,6 +253,7 @@ class CameraModule {
         locationRepository: LocationRepository,
         cameraMapper: CameraMapper,
         externalFlashDetectionHandler: ExternalFlashDetectionHandler,
+        frameStreamDispatcher: FrameStreamDispatcher,
         frameCaptureProcessor: FrameCaptureProcessor,
         histogramProcessor: LumaProcessor,
         histogramFrameProcessor: HistogramFrameProcessor
@@ -251,6 +265,7 @@ class CameraModule {
             imageStorageRepository,
             locationRepository,
             externalFlashDetectionHandler,
+            frameStreamDispatcher,
             cameraMapper,
             frameCaptureProcessor = frameCaptureProcessor,
             histogramProcessor = histogramProcessor,

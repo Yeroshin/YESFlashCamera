@@ -2,27 +2,23 @@ package com.yes.camera.data.repository
 
 import android.media.Image
 import android.util.Log
-import com.yes.camera.domain.repository.YuvFrameAnalyzer
-import com.yes.camera.domain.repository.LumaProcessor
 import com.yes.camera.data.model.RefCountedFrame
+import com.yes.camera.domain.repository.FrameProcessor
+import com.yes.camera.domain.repository.LumaProcessor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.exp
 
-class HistogramFrameProcessor : YuvFrameAnalyzer, LumaProcessor, AndroidFrameProcessor {
+class HistogramFrameProcessor : LumaProcessor, FrameProcessor {
     private var frameCounter = 0
     private val _histogramFlow = MutableStateFlow<Map<Int, Int>>(emptyMap())
     override val histogramFlow: StateFlow<Map<Int, Int>> = _histogramFlow.asStateFlow()
 
-    override fun analyze(image: Image) {
-        val histogram = processToHistogramMap(image) ?: return
-        _histogramFlow.value = histogram
-    }
-
-    override fun process(frame: RefCountedFrame) {
+    override fun processFrame(frame: RefCountedFrame) {
         try {
-            analyze(frame.image)
+            val histogram = processToHistogramMap(frame.image) ?: return
+            _histogramFlow.value = histogram
         } finally {
             frame.release()
         }
