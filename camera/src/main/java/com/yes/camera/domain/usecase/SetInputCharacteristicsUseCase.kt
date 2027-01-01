@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.Log
-import com.yes.camera.data.mapper.CameraMapper
 import com.yes.camera.data.mapper.CameraSettingsMapper
 import com.yes.camera.data.repository.FrameStreamDispatcher
 import com.yes.camera.data.repository.HistogramFrameProcessor
@@ -13,6 +12,7 @@ import com.yes.camera.data.repository.SettingsRepository
 import com.yes.camera.domain.model.AbstractFrame
 import com.yes.camera.domain.model.CapturedPhotoData
 import com.yes.camera.domain.model.Characteristics
+import com.yes.camera.domain.model.RawFrame
 import com.yes.camera.domain.repository.CameraRepository
 import com.yes.camera.domain.repository.FrameCaptureProcessor
 import com.yes.camera.domain.repository.ImageStorageRepository
@@ -47,7 +47,6 @@ class SetInputCharacteristicsUseCase(
     private val locationRepository: LocationRepository,
     private val externalFlashDetectionHandler: ExternalFlashDetectionHandler,
     private val frameStreamDispatcher: FrameStreamDispatcher,
-    private val cameraMapper: CameraMapper = CameraMapper(),
     private val cameraSettingsMapper: CameraSettingsMapper = CameraSettingsMapper(),
     private val frameCaptureProcessor: FrameCaptureProcessor,
     private val histogramProcessor: LumaProcessor,
@@ -138,7 +137,19 @@ class SetInputCharacteristicsUseCase(
 
             try {
                 if (effectiveCharacteristics.externalFlash) {
-                    externalFlashDetectionHandler.handleExternalFlash(effectiveCharacteristics)
+                    val initialPower = settingsRepository.getExternalFlashPower() ?: effectiveCharacteristics.externalFlashPower
+                    externalFlashDetectionHandler.startDetection(initialPower.toFloat())
+                    try {
+                        externalFlashDetectionHandler.detectedFrameFlow.collect { frame ->
+                            val activeCharacteristics = cameraRepository.subscribeCameraSettings().value ?: effectiveCharacteristics
+                           /* if (activeCharacteristics.isSubscribed) {*/
+                                imageStorageRepository.saveCapturedPhoto(frame, activeCharacteristics)
+                           // }
+                        }
+                    } finally {
+                        externalFlashDetectionHandler.stopDetection()
+                        cameraRepository.removeRenderTargets()
+                    }
                 } else {
                     val subStartFromClick =
                         if (clickTime > 0) System.currentTimeMillis() - clickTime else 0
@@ -156,22 +167,14 @@ class SetInputCharacteristicsUseCase(
                     )
 
                     val saveStart = System.currentTimeMillis()
-                    val savedUri =
-                        imageStorageRepository.saveCapturedPhoto(frame, effectiveCharacteristics)
+                    imageStorageRepository.saveCapturedPhoto(frame, effectiveCharacteristics)
                     val saveEnd = System.currentTimeMillis()
-                    val saveFromClick = if (clickTime > 0) saveEnd - clickTime else 0
+                    val saveFromClick = if (clickTime > 0) saveEnd - saveStart else 0
                     Log.d(
                         LOG_TAG,
                         "[+$saveFromClick ms (saveCapturedPhoto took ${saveEnd - saveStart}ms)] 14. SetInputCharacteristicsUC: saveCapturedPhoto completed!"
                     )
 
-                    if (savedUri != null) {
-                        val currentBitmap =
-                            cameraRepository.subscribeCameraSettings().value?.capturedBitmap
-                        if (currentBitmap != null) {
-                            cameraRepository.setCapturedBitmap(currentBitmap, savedUri.toString())
-                        }
-                    }
                     cameraRepository.removeRenderTargets()
                 }
             } catch (e: Exception) {
@@ -309,10 +312,12 @@ class SetInputCharacteristicsUseCase(
         val cameraCharacteristicsFlow = cameraRepository.subscribeCameraSettings()
             .onStart { emit(cameraRepository.subscribeCameraSettings().value) }
             .distinctUntilChanged()
-        // 4. Поток захваченных кадров (превью bitmap).
-        val capturedImageFlow = frameCaptureProcessor.subscribePreviewBitmap()
+        
+        // 4. Поток захваченных кадров (превью bitmap) от ImageStorageRepository как единственного источника превью.
+        val capturedImageFlow = imageStorageRepository.subscribePreviewBitmap()
             .onStart { emit(null) }
             .distinctUntilChanged()
+
         // 5. Объединение данных.
         return combine(
             capturedImageFlow,

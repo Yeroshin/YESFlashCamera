@@ -2,6 +2,8 @@ package com.yes.camera.data.repository
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.DngCreator
 import android.hardware.camera2.TotalCaptureResult
@@ -23,6 +25,9 @@ import com.yes.camera.domain.repository.ImageStorageRepository
 import com.yes.shared.domain.ImgFormat
 import com.yes.shared.utils.CameraThreadManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
@@ -33,6 +38,9 @@ class ImageStorageRepositoryImpl(
 ) : ImageStorageRepository {
 
     private val cameraMapper = CameraMapper()
+    private val previewBitmapFlow = MutableStateFlow<Bitmap?>(null)
+
+    override fun subscribePreviewBitmap(): StateFlow<Bitmap?> = previewBitmapFlow.asStateFlow()
 
     override suspend fun saveCapturedPhoto(frame: AbstractFrame, characteristics: Characteristics): Uri? {
         val rawFrame = when (frame) {
@@ -85,7 +93,35 @@ class ImageStorageRepositoryImpl(
 
     override suspend fun saveCapturedPhoto(photoData: CapturedPhotoData): Uri? {
         val saveStart = System.currentTimeMillis()
-        Log.d("TIMING_CAPTURE", "[T=$saveStart] 11. ImageStorageRepo: saveCapturedPhoto started")
+        Log.d("TIMING_CAPTURE", "[T=$saveStart] 11. ImageStorageRepo: saveCapturedPhoto started (isSubscribed=${photoData.isSubscribed})")
+
+        val jpegBytes = photoData.jpegBytes
+        val yuvBytes = photoData.yuvBytes
+        val rawWidth = photoData.rawWidth
+        val rawHeight = photoData.rawHeight
+
+        // 1. Always emit preview bitmap so UI updates immediately
+        val bitmap = if (jpegBytes != null) {
+            try {
+                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, options)
+            } catch (_: Exception) {
+                null
+            }
+        } else if (yuvBytes != null && rawWidth > 0 && rawHeight > 0) {
+            cameraMapper.convertYuvBytesToFastPreviewBitmap(yuvBytes, rawWidth, rawHeight)
+        } else null
+
+        if (bitmap != null) {
+            previewBitmapFlow.value = bitmap
+        }
+
+        // 2. If not subscribed, skip saving to disk but preview is already emitted
+        if (!photoData.isSubscribed) {
+            Log.d("TIMING_CAPTURE", "ImageStorageRepo: Skipping disk save because isSubscribed is false")
+            return null
+        }
+
         val savePath = photoData.savePath.ifEmpty { "/DCIM/Camera" }
         val imageFormat = photoData.imageFormat
 
@@ -98,9 +134,6 @@ class ImageStorageRepositoryImpl(
 
         val needRaw = supportsRaw && (imageFormat == ImgFormat.DNG || imageFormat == ImgFormat.JPEGDNG)
 
-        val jpegBytes = photoData.jpegBytes
-        val rawWidth = photoData.rawWidth
-        val rawHeight = photoData.rawHeight
         val capResult = photoData.captureResult
         val cameraCharacteristics = photoData.cameraCharacteristics
         val location = photoData.location
@@ -179,6 +212,7 @@ class ImageStorageRepositoryImpl(
         } catch (e: Exception) {
             Log.e("TIMING_CAPTURE", "Error saving captured frame: ${e.message}", e)
         }
+
         return savedUri
     }
 

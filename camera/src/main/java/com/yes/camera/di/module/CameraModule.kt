@@ -202,23 +202,11 @@ class CameraModule {
     @CameraScope
     @Provides
     fun providesExternalFlashDetectionHandler(
-        cameraRepository: CameraRepository,
-        settingsRepository: SettingsRepository,
-        imageStorageRepository: ImageStorageRepository,
-        locationRepository: LocationRepository,
-        cameraMapper: CameraMapper,
         externalFlashDetector: ExternalFlashDetector,
-        frameCaptureProcessor: FrameCaptureProcessor,
         frameStreamDispatcher: FrameStreamDispatcher
     ): ExternalFlashDetectionHandler {
         return ExternalFlashDetectionHandler(
-            cameraRepository,
-            settingsRepository,
-            imageStorageRepository,
-            locationRepository,
-            cameraMapper,
             externalFlashDetector,
-            frameCaptureProcessor,
             frameStreamDispatcher
         )
     }
@@ -251,7 +239,6 @@ class CameraModule {
         settingsRepository: SettingsRepository,
         imageStorageRepository: ImageStorageRepository,
         locationRepository: LocationRepository,
-        cameraMapper: CameraMapper,
         externalFlashDetectionHandler: ExternalFlashDetectionHandler,
         frameStreamDispatcher: FrameStreamDispatcher,
         frameCaptureProcessor: FrameCaptureProcessor,
@@ -266,7 +253,6 @@ class CameraModule {
             locationRepository,
             externalFlashDetectionHandler,
             frameStreamDispatcher,
-            cameraMapper,
             frameCaptureProcessor = frameCaptureProcessor,
             histogramProcessor = histogramProcessor,
             histogramFrameProcessor = histogramFrameProcessor
